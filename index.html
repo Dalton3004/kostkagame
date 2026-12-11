@@ -2,7 +2,11 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14111f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Brigada de Servicio — ¡A restaurar la iglesia!</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -38,7 +42,7 @@
             <span class="rule-icon">🛠️</span>
             <div>
               <strong>Reparar</strong>
-              <small>Mantener ESPACIO / E</small>
+              <small>Mantener ESPACIO / E / botón 🛠️</small>
             </div>
           </div>
           <div class="rule-pill">
@@ -58,8 +62,13 @@
         </div>
 
         <div class="level-picker">
-          <label for="start-level-select">Elegir Iglesia inicial:</label>
-          <select id="start-level-select"></select>
+          <div class="level-picker-head">
+            <span class="level-picker-label">Elegir Iglesia inicial:</span>
+            <span id="total-stars" class="total-stars">⭐ 0 / 12</span>
+          </div>
+          <div id="level-list" class="level-list" role="radiogroup" aria-label="Iglesias"></div>
+          <!-- Select nativo conservado (accesibilidad / compatibilidad), sincronizado con las tarjetas -->
+          <select id="start-level-select" class="visually-hidden" tabindex="-1" aria-hidden="true"></select>
         </div>
 
         <button id="btn-to-select" class="btn-primary">ARMAR EQUIPO →</button>
@@ -71,23 +80,25 @@
       <div class="select-container">
         <header class="select-header">
           <button id="btn-back-home" class="btn-ghost">← Volver</button>
-          <div>
+          <div class="select-title">
             <h2>ELEGÍ TU SERVIDOR</h2>
             <p>Podés editar el nombre con el de tus amigos del grupo</p>
           </div>
-          <div class="mode-toggle">
-            <button id="btn-mode-1p" class="mode-btn active">1 Jugador</button>
-            <button id="btn-mode-2p" class="mode-btn">2 Jugadores (PC)</button>
+          <div class="mode-toggle" role="group" aria-label="Modo de juego">
+            <button id="btn-mode-1p" class="mode-btn active" aria-pressed="true">1 Jugador</button>
+            <button id="btn-mode-2p" class="mode-btn" aria-pressed="false">2 Jugadores (PC)</button>
           </div>
         </header>
 
         <div id="coop-hint" class="coop-hint hidden">
           <span><strong>J1 (Azul):</strong> WASD + Espacio</span>
-          <span>|</span>
+          <span class="sep">|</span>
           <span><strong>J2 (Dorado):</strong> Flechas + Enter</span>
         </div>
 
-        <div id="character-grid" class="character-grid"></div>
+        <div id="character-grid" class="character-grid" data-count="3">
+          <!-- Renderizado dinámicamente desde sprites_config.json (1 a 6 personajes) -->
+        </div>
 
         <footer class="select-footer">
           <div id="selected-summary" class="selected-summary"></div>
@@ -99,8 +110,8 @@
     <!-- PANTALLA 3: JUEGO EN VIVO -->
     <section id="screen-game" class="screen">
       <header class="hud-bar">
-        <div class="hud-group">
-          <button id="btn-back-menu" class="hud-icon-btn" title="Volver al menú">🏠</button>
+        <div class="hud-group hud-left">
+          <button id="btn-back-menu" class="hud-icon-btn" title="Volver al menú" aria-label="Volver al menú">🏠</button>
           <div class="hud-level">
             <span id="hud-level-tag">IGLESIA 1/4</span>
             <strong id="hud-level-name">Capilla San José</strong>
@@ -119,15 +130,15 @@
           </div>
         </div>
 
-        <div class="hud-group">
+        <div class="hud-group hud-right">
           <div id="hud-buff" class="hud-buff hidden">🧉 Mate +50%</div>
-          <div id="hud-timer" class="hud-timer">01:50</div>
-          <button id="btn-toggle-touch" class="hud-icon-btn" title="Mostrar/ocultar controles táctiles">🎮</button>
-          <button id="btn-mute" class="hud-icon-btn" title="Silenciar/Activar audio">🔊</button>
+          <div id="hud-timer" class="hud-timer" role="timer" aria-live="off">01:50</div>
+          <button id="btn-toggle-touch" class="hud-icon-btn" title="Mostrar/ocultar controles táctiles" aria-label="Mostrar u ocultar controles táctiles">🎮</button>
+          <button id="btn-mute" class="hud-icon-btn" title="Silenciar/Activar audio" aria-label="Silenciar o activar audio" aria-pressed="false">🔊</button>
         </div>
       </header>
 
-      <div id="hud-event-banner" class="event-banner hidden"></div>
+      <div id="hud-event-banner" class="event-banner hidden" role="status"></div>
 
       <div class="canvas-stage">
         <canvas id="game-canvas" width="960" height="704"></canvas>
@@ -135,27 +146,28 @@
 
       <!-- CONTROLES TÁCTILES PARA CELULAR -->
       <div id="mobile-controls" class="mobile-controls">
-        <div class="dpad" id="virtual-dpad">
-          <button class="dpad-btn up" data-dir="up" aria-label="Arriba">▲</button>
-          <button class="dpad-btn left" data-dir="left" aria-label="Izquierda">◀</button>
+        <div class="dpad" id="virtual-dpad" aria-label="Pad direccional">
+          <button class="dpad-btn up" data-dir="up" aria-label="Arriba" tabindex="-1">▲</button>
+          <button class="dpad-btn left" data-dir="left" aria-label="Izquierda" tabindex="-1">◀</button>
           <div class="dpad-center"></div>
-          <button class="dpad-btn right" data-dir="right" aria-label="Derecha">▶</button>
-          <button class="dpad-btn down" data-dir="down" aria-label="Abajo">▼</button>
+          <button class="dpad-btn right" data-dir="right" aria-label="Derecha" tabindex="-1">▶</button>
+          <button class="dpad-btn down" data-dir="down" aria-label="Abajo" tabindex="-1">▼</button>
         </div>
 
-        <button id="btn-mobile-action" class="action-btn">
+        <button id="btn-mobile-action" class="action-btn" aria-label="Acción" tabindex="-1">
           <span>🛠️</span>
-          <small>REPARAR</small>
+          <small id="action-label">REPARAR</small>
         </button>
       </div>
 
       <!-- MODAL DE RESULTADO DE NIVEL -->
       <div id="modal-result" class="modal-overlay hidden">
-        <div class="modal-card">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
           <div id="result-badge" class="result-badge">¡MISIÓN CUMPLIDA!</div>
           <h3 id="result-title">¡Iglesia lista para la reunión!</h3>
           <div id="result-stars" class="result-stars">⭐⭐⭐</div>
           <p id="result-desc">Terminaste todas las tareas a tiempo.</p>
+          <p id="result-record" class="result-record hidden"></p>
           <div class="modal-actions">
             <button id="btn-retry-level" class="btn-ghost">Reintentar</button>
             <button id="btn-next-level" class="btn-primary">Siguiente Iglesia →</button>
