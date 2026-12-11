@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Brigada de Servicio — ¡A restaurar la iglesia!</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="cors-warning" class="hidden">
+      <strong>⚠️ Abriste el archivo directo sin servidor local (o faltan los assets).</strong>
+      <p>Ejecutá <code>python python/generate_sprites.py</code>, luego <code>python -m http.server 8000</code> y entrá a <code>http://localhost:8000</code>.</p>
+    </div>
+
+    <!-- PANTALLA 1: MENÚ PRINCIPAL -->
+    <section id="screen-menu" class="screen active">
+      <div class="menu-card">
+        <div class="badge-top">EDICIÓN EQUIPO DE SERVICIO</div>
+        <h1 class="game-title">BRIGADA<br /><span>DE SERVICIO</span></h1>
+        <p class="game-subtitle">
+          Faltan pocos minutos para que empiece la reunión y la iglesia es un caos.
+          ¡Elegí tu personaje, agarrá las herramientas y dejá todo impecable antes de que suene la campana!
+        </p>
+
+        <div class="rules-grid">
+          <div class="rule-pill">
+            <span class="rule-icon">🕹️</span>
+            <div>
+              <strong>Moverse</strong>
+              <small>WASD / Flechas / D-Pad</small>
+            </div>
+          </div>
+          <div class="rule-pill">
+            <span class="rule-icon">🛠️</span>
+            <div>
+              <strong>Reparar</strong>
+              <small>Mantener ESPACIO / E</small>
+            </div>
+          </div>
+          <div class="rule-pill">
+            <span class="rule-icon">⚡</span>
+            <div>
+              <strong>Especialidad</strong>
+              <small>+40% más rápido en tu área</small>
+            </div>
+          </div>
+          <div class="rule-pill">
+            <span class="rule-icon">🧉</span>
+            <div>
+              <strong>Mesa de Mate</strong>
+              <small>Boost de velocidad x1.5</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="level-picker">
+          <label for="start-level-select">Elegir Iglesia inicial:</label>
+          <select id="start-level-select"></select>
+        </div>
+
+        <button id="btn-to-select" class="btn-primary">ARMAR EQUIPO →</button>
+      </div>
+    </section>
+
+    <!-- PANTALLA 2: SELECTOR DE PERSONAJES -->
+    <section id="screen-select" class="screen">
+      <div class="select-container">
+        <header class="select-header">
+          <button id="btn-back-home" class="btn-ghost">← Volver</button>
+          <div>
+            <h2>ELEGÍ TU SERVIDOR</h2>
+            <p>Podés editar el nombre con el de tus amigos del grupo</p>
+          </div>
+          <div class="mode-toggle">
+            <button id="btn-mode-1p" class="mode-btn active">1 Jugador</button>
+            <button id="btn-mode-2p" class="mode-btn">2 Jugadores (PC)</button>
+          </div>
+        </header>
+
+        <div id="coop-hint" class="coop-hint hidden">
+          <span><strong>J1 (Azul):</strong> WASD + Espacio</span>
+          <span>|</span>
+          <span><strong>J2 (Dorado):</strong> Flechas + Enter</span>
+        </div>
+
+        <div id="character-grid" class="character-grid"></div>
+
+        <footer class="select-footer">
+          <div id="selected-summary" class="selected-summary"></div>
+          <button id="btn-start-game" class="btn-primary">¡EMPEZAR A SERVIR! 🔔</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- PANTALLA 3: JUEGO EN VIVO -->
+    <section id="screen-game" class="screen">
+      <header class="hud-bar">
+        <div class="hud-group">
+          <button id="btn-back-menu" class="hud-icon-btn" title="Volver al menú">🏠</button>
+          <div class="hud-level">
+            <span id="hud-level-tag">IGLESIA 1/4</span>
+            <strong id="hud-level-name">Capilla San José</strong>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div class="progress-wrapper">
+            <div class="progress-labels">
+              <span>Tareas completadas</span>
+              <strong id="hud-progress">0 / 0</strong>
+            </div>
+            <div class="progress-track">
+              <div id="hud-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <div id="hud-buff" class="hud-buff hidden">🧉 Mate +50%</div>
+          <div id="hud-timer" class="hud-timer">01:50</div>
+          <button id="btn-toggle-touch" class="hud-icon-btn" title="Mostrar/ocultar controles táctiles">🎮</button>
+          <button id="btn-mute" class="hud-icon-btn" title="Silenciar/Activar audio">🔊</button>
+        </div>
+      </header>
+
+      <div id="hud-event-banner" class="event-banner hidden"></div>
+
+      <div class="canvas-stage">
+        <canvas id="game-canvas" width="960" height="704"></canvas>
+      </div>
+
+      <!-- CONTROLES TÁCTILES PARA CELULAR -->
+      <div id="mobile-controls" class="mobile-controls">
+        <div class="dpad" id="virtual-dpad">
+          <button class="dpad-btn up" data-dir="up" aria-label="Arriba">▲</button>
+          <button class="dpad-btn left" data-dir="left" aria-label="Izquierda">◀</button>
+          <div class="dpad-center"></div>
+          <button class="dpad-btn right" data-dir="right" aria-label="Derecha">▶</button>
+          <button class="dpad-btn down" data-dir="down" aria-label="Abajo">▼</button>
+        </div>
+
+        <button id="btn-mobile-action" class="action-btn">
+          <span>🛠️</span>
+          <small>REPARAR</small>
+        </button>
+      </div>
+
+      <!-- MODAL DE RESULTADO DE NIVEL -->
+      <div id="modal-result" class="modal-overlay hidden">
+        <div class="modal-card">
+          <div id="result-badge" class="result-badge">¡MISIÓN CUMPLIDA!</div>
+          <h3 id="result-title">¡Iglesia lista para la reunión!</h3>
+          <div id="result-stars" class="result-stars">⭐⭐⭐</div>
+          <p id="result-desc">Terminaste todas las tareas a tiempo.</p>
+          <div class="modal-actions">
+            <button id="btn-retry-level" class="btn-ghost">Reintentar</button>
+            <button id="btn-next-level" class="btn-primary">Siguiente Iglesia →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
