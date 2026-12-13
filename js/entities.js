@@ -63,6 +63,7 @@ export class ChurchObject {
     this.animTimer = Math.random() * 2;
     this.config = config || null; // puede faltar si el manifiesto no trae este objeto
     this.fixPulse = 0; // segundos restantes del pulso visual al completar
+    this.urgentTimer = 0; // segundos restantes como pedido urgente (+5s)
   }
 
   get isSolid() {
@@ -71,6 +72,10 @@ export class ChurchObject {
 
   get isInteractable() {
     return this.state === "broken" || this.type === "mesa_mate";
+  }
+
+  get isUrgent() {
+    return this.state === "broken" && this.urgentTimer > 0;
   }
 
   get centerX() {
@@ -97,6 +102,11 @@ export class ChurchObject {
   update(dt) {
     this.animTimer += dt;
     if (this.fixPulse > 0) this.fixPulse = Math.max(0, this.fixPulse - dt);
+    if (this.state !== "broken") {
+      this.urgentTimer = 0;
+    } else if (this.urgentTimer > 0) {
+      this.urgentTimer = Math.max(0, this.urgentTimer - dt);
+    }
   }
 
   draw(ctx, sheet, claimColor = null) {
@@ -150,6 +160,18 @@ export class ChurchObject {
     }
     ctx.restore();
 
+    // Pedido urgente (+5s): contorno naranja pulsante
+    if (this.isUrgent) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTimer * 8);
+      ctx.save();
+      ctx.globalAlpha = 0.6 + pulse * 0.35;
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 3;
+      roundRectPath(ctx, this.x + 2, this.y + 2, ts - 4, ts - 4, 10);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Si otro jugador lo tiene reclamado, marcarlo suavemente
     if (this.claimedBy && this.state === "broken") {
       ctx.save();
@@ -181,9 +203,34 @@ export class ChurchObject {
       const isClaimed = !!this.claimedBy && this.state === "broken";
 
       ctx.save();
+      if (this.isUrgent) {
+        const pillW = 46;
+        const pillH = 16;
+        const px = badgeX - pillW / 2;
+        const py = badgeY - 27;
+        ctx.fillStyle = "rgba(124, 45, 18, 0.94)";
+        roundRectPath(ctx, px, py, pillW, pillH, 7);
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#fb923c";
+        ctx.stroke();
+        ctx.fillStyle = "#fed7aa";
+        ctx.font = "900 10px Nunito, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("⚡ +5s", badgeX, py + pillH / 2 + 0.5);
+      }
+
       ctx.beginPath();
       ctx.arc(badgeX, badgeY, 11, 0, Math.PI * 2);
-      ctx.fillStyle = this.type === "mesa_mate" ? "#16a34a" : isClaimed ? claimColor || "#0284c7" : "#ef4444";
+      ctx.fillStyle =
+        this.type === "mesa_mate"
+          ? "#16a34a"
+          : isClaimed
+            ? claimColor || "#0284c7"
+            : this.isUrgent
+              ? "#f97316"
+              : "#ef4444";
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#ffffff";
@@ -193,7 +240,7 @@ export class ChurchObject {
       ctx.font = "bold 11px Nunito, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const icon = this.type === "mesa_mate" ? "🧉" : isClaimed ? "🔧" : "!";
+      const icon = this.type === "mesa_mate" ? "🧉" : isClaimed ? "🔧" : this.isUrgent ? "⚡" : "!";
       ctx.fillText(icon, badgeX, badgeY + 0.5);
       ctx.restore();
     }
@@ -465,6 +512,8 @@ export class Player {
     this.botFxCooldown = 0;
     this.botStuckTimer = 0;
     this.botBestDist = Infinity;
+    this.commandTargetIdx = null;
+    this.wantMate = false;
   }
 
   triggerEmote(text, duration = 2.4) {
@@ -672,14 +721,16 @@ export class Player {
 
   /** IA aliada para acompañar al jugador en Modo Solitario. */
   updateBot(dt, context) {
-    const { map, tileSize, objects, spawnFX, humanTarget, onBotFix } = context;
+    const { map, tileSize, objects, spawnFX, humanTarget, onBotFix, onBotMate } = context;
 
     if (this.mateBuffTimer > 0) this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
     if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
 
     if (this.busy) {
       const obj = this.botTargetIdx != null ? objects[this.botTargetIdx] : null;
-      if (!obj || obj.state !== "broken" || (obj.claimedBy && obj.claimedBy !== this.id)) {
+      const validMate = this.wantMate && obj && obj.type === "mesa_mate";
+      const validBroken = obj && obj.state === "broken" && (!obj.claimedBy || obj.claimedBy === this.id);
+      if (!validMate && !validBroken) {
         this.busy = false;
         this.workProgress = 0;
         this.botTargetIdx = null;
@@ -687,7 +738,7 @@ export class Player {
       } else {
         this.currentAnim = "action";
         const isSpec = this.specialty === obj.type;
-        const duration = isSpec ? 2.8 : 4.2;
+        const duration = validMate ? 1.1 : isSpec ? 2.8 : 4.2;
         this.workProgress = Math.min(1, this.workProgress + dt / duration);
         this.botFxCooldown -= dt;
         if (this.botFxCooldown <= 0 && spawnFX) {
@@ -699,7 +750,13 @@ export class Player {
           this.busy = false;
           this.workProgress = 0;
           this.botTargetIdx = null;
-          if (onBotFix) onBotFix(doneIdx, this);
+          if (validMate) {
+            this.wantMate = false;
+            if (onBotMate) onBotMate(this);
+          } else {
+            if (this.commandTargetIdx === doneIdx) this.commandTargetIdx = null;
+            if (onBotFix) onBotFix(doneIdx, this);
+          }
         }
       }
       this.animator.setAnimation(this.busy ? "action" : this.currentAnim);
@@ -707,22 +764,50 @@ export class Player {
       return;
     }
 
-    // Buscar mejor tarea pendiente no reclamada por otro
     const center = this.getCenter();
     let bestIdx = -1;
-    let bestScore = Infinity;
 
-    for (let i = 0; i < objects.length; i++) {
-      const obj = objects[i];
-      if (obj.type === "mesa_mate" || obj.state !== "broken" || obj.claimedBy) continue;
-      if (humanTarget === obj && objects.some((o) => o.type !== "mesa_mate" && o.state === "broken" && !o.claimedBy && o !== humanTarget)) {
-        continue;
+    // 1. Orden explícita de cebar mate
+    if (this.wantMate) {
+      let bestMateDist = Infinity;
+      for (let i = 0; i < objects.length; i++) {
+        const obj = objects[i];
+        if (obj.type !== "mesa_mate") continue;
+        const d = Math.hypot(center.x - obj.centerX, center.y - obj.centerY);
+        if (d < bestMateDist) {
+          bestMateDist = d;
+          bestIdx = i;
+        }
       }
-      const d = Math.hypot(center.x - obj.centerX, center.y - obj.centerY);
-      const score = obj.type === this.specialty ? d * 0.55 : d;
-      if (score < bestScore) {
-        bestScore = score;
-        bestIdx = i;
+      if (bestIdx < 0) this.wantMate = false;
+    }
+
+    // 2. Orden táctica puntual ("¡Ayuda acá!")
+    if (bestIdx < 0 && this.commandTargetIdx != null) {
+      const cmdObj = objects[this.commandTargetIdx];
+      if (cmdObj && cmdObj.state === "broken" && (!cmdObj.claimedBy || cmdObj.claimedBy === this.id)) {
+        bestIdx = this.commandTargetIdx;
+      } else {
+        this.commandTargetIdx = null;
+      }
+    }
+
+    // 3. Búsqueda autónoma (priorizando especialidad y pedidos urgentes)
+    if (bestIdx < 0) {
+      let bestScore = Infinity;
+      for (let i = 0; i < objects.length; i++) {
+        const obj = objects[i];
+        if (obj.type === "mesa_mate" || obj.state !== "broken" || obj.claimedBy) continue;
+        if (humanTarget === obj && objects.some((o) => o.type !== "mesa_mate" && o.state === "broken" && !o.claimedBy && o !== humanTarget)) {
+          continue;
+        }
+        const d = Math.hypot(center.x - obj.centerX, center.y - obj.centerY);
+        let score = obj.type === this.specialty ? d * 0.55 : d;
+        if (obj.isUrgent) score *= 0.45;
+        if (score < bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
       }
     }
 
@@ -743,11 +828,13 @@ export class Player {
     const dist = Math.hypot(center.x - target.centerX, center.y - target.centerY);
 
     if (dist <= INTERACT_RANGE - 6 || (this.botStuckTimer > 2.4 && dist <= 136)) {
-      target.claimedBy = this.id;
+      if (target.type !== "mesa_mate") target.claimedBy = this.id;
       this.busy = true;
       this.workProgress = 0;
       this.botStuckTimer = 0;
-      if (target.type === this.specialty || Math.random() < 0.25) {
+      if (target.type === "mesa_mate") {
+        this.triggerEmote("🧉 ¡Cebando mate!", 1.5);
+      } else if (target.type === this.specialty || Math.random() < 0.25) {
         this.triggerEmote(target.type === this.specialty ? "⚡ ¡Mi área!" : "🛠️ ¡Voy con esto!", 1.8);
       }
       this.animator.setAnimation("action");

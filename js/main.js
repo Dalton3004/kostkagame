@@ -1455,6 +1455,8 @@ async function init() {
       { label: "Reparaciones", val: stats.totalFixes },
       { label: "Especialidades", val: stats.specFixes },
       { label: "Mates cebados", val: stats.matesServed },
+      { label: "Mejor Puntaje", val: `${stats.bestScore || 0} pts` },
+      { label: "Combo Máximo", val: `x${stats.bestCombo || 1}` },
     ].forEach((s) => {
       const pill = document.createElement("div");
       pill.className = "stat-pill";

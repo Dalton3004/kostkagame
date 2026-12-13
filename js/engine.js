@@ -242,6 +242,11 @@ export class SoundFX {
     this.tone(base * 1.25, 0.11, "triangle", 0.09, 0.05);
   }
 
+  playUrgent() {
+    this.tone(880, 0.09, "triangle", 0.1, 0);
+    this.tone(1174.66, 0.14, "triangle", 0.11, 0.08);
+  }
+
   playComplete() {
     this.tone(523.25, 0.1, "triangle", 0.1, 0);
     this.tone(659.25, 0.1, "triangle", 0.1, 0.08);
@@ -602,12 +607,15 @@ export class GameEngine {
     this.blackoutAlpha = 0;
     this.blackoutFlicker = 0;
 
-    // Arcade: puntaje y combo de equipo
+    // Arcade: puntaje, combo de equipo, pedidos urgentes y pings tácticos
     this.score = 0;
     this.combo = 1;
     this.maxCombo = 1;
     this.comboTimer = 0;
     this.COMBO_WINDOW = 13;
+    this.nextUrgentTimer = 16;
+    this.pings = [];
+    this.botMateCooldown = 0;
 
     // Estado de minijuegos y red
     this.activeObjectIdx = null;
@@ -651,6 +659,7 @@ export class GameEngine {
         const isSpec = !!(obj && bot && bot.specialty === obj.type);
         this.hostApplyFix(idx, bot.id, isSpec);
       },
+      onBotMate: (bot) => this.hostApplyBotMate(bot),
     };
   }
 
@@ -669,6 +678,9 @@ export class GameEngine {
     this.powerups = [];
     this.nextPowerupTimer = 14;
     this.nextPowerupId = 1;
+    this.nextUrgentTimer = 16;
+    this.pings = [];
+    this.botMateCooldown = 0;
     this.particles = [];
     this.floatingTexts = [];
     this.bannerTimer = 0;
@@ -803,12 +815,119 @@ export class GameEngine {
 
   sendEmote(code) {
     if (!this.running || !this.localPlayer) return;
-    const text = EMOTES[Number(code)];
+    const num = Number(code);
+    const text = EMOTES[num];
     if (!text) return;
     this.localPlayer.triggerEmote(text);
     this.soundFX.playEmote();
+    this.applyTacticalEmote(num, this.localPlayer);
     if (this.session && this.session.online) {
-      this.session.sendGame({ k: "emote", c: Number(code) }, "all");
+      this.session.sendGame({ k: "emote", c: num }, "all");
+    }
+  }
+
+  hostApplyBotMate(bot) {
+    if (!this.running) return;
+    for (const pl of this.players) {
+      pl.mateBuffTimer = Math.max(pl.mateBuffTimer, 10);
+    }
+    if (bot) {
+      bot.matesCount += 1;
+      this.context.spawnFX("star", bot.x + 32, bot.y + 24);
+      this.context.addFloatingText("🧉 ¡Ronda de Mate! +50% Vel.", bot.x + 32, bot.y - 10, "#4ade80");
+    }
+    this.soundFX.playMate();
+    this.flashAlpha = 0.08;
+  }
+
+  applyTacticalEmote(code, sender) {
+    if (!sender) return;
+    this.pings.push({
+      x: sender.x + 32,
+      y: sender.y + 48,
+      color: sender.color || "#fde047",
+      elapsed: 0,
+      duration: 1.0,
+    });
+
+    if (!this.isHost) return;
+    const c = Number(code);
+
+    if (c === 1) {
+      // 🆘 ¡Ayuda acá!: asignar la tarea libre más cercana al emisor a un Compa Bot libre
+      const sc = sender.getCenter();
+      let taskIdx = -1;
+      let bestTaskDist = Infinity;
+      for (let i = 0; i < this.objects.length; i++) {
+        const o = this.objects[i];
+        if (o.type === "mesa_mate" || o.state !== "broken" || o.claimedBy) continue;
+        const d = Math.hypot(sc.x - o.centerX, sc.y - o.centerY);
+        if (d < bestTaskDist) {
+          bestTaskDist = d;
+          taskIdx = i;
+        }
+      }
+      if (taskIdx >= 0) {
+        let freeBot = null;
+        let bestBotDist = Infinity;
+        for (const p of this.players) {
+          if (!p.isBot || p.busy) continue;
+          const d = Math.hypot(p.x - sender.x, p.y - sender.y);
+          if (d < bestBotDist) {
+            bestBotDist = d;
+            freeBot = p;
+          }
+        }
+        if (freeBot) {
+          freeBot.commandTargetIdx = taskIdx;
+          freeBot.wantMate = false;
+          freeBot.triggerEmote("🫡 ¡En camino!", 1.8);
+        }
+      }
+    } else if (c === 2) {
+      // ⚡ ¡Yo me encargo!: pedir al bot que ceda la tarea cercana al jugador
+      const idx = sender.nearbyTarget ? this.objects.indexOf(sender.nearbyTarget) : -1;
+      if (idx >= 0) {
+        for (const p of this.players) {
+          if (!p.isBot) continue;
+          if (p.botTargetIdx === idx || p.commandTargetIdx === idx) {
+            if (p.busy && p.botTargetIdx === idx) {
+              p.busy = false;
+              p.workProgress = 0;
+              if (this.objects[idx]?.claimedBy === p.id) this.objects[idx].claimedBy = null;
+            }
+            p.botTargetIdx = null;
+            p.commandTargetIdx = null;
+            p.triggerEmote("👍 ¡Todo tuyo!", 1.8);
+          }
+        }
+      }
+    } else if (c === 3) {
+      // 🧉 ¡Hora del mate!: mandar un Compa Bot a cebar mate para el equipo
+      if (this.botMateCooldown <= 0) {
+        const bot = this.players.find((p) => p.isBot && !p.busy) || this.players.find((p) => p.isBot);
+        if (bot) {
+          bot.wantMate = true;
+          bot.commandTargetIdx = null;
+          if (bot.busy && bot.botTargetIdx != null && this.objects[bot.botTargetIdx]?.claimedBy === bot.id) {
+            this.objects[bot.botTargetIdx].claimedBy = null;
+          }
+          bot.busy = false;
+          bot.workProgress = 0;
+          this.botMateCooldown = 16;
+          bot.triggerEmote("🧉 ¡Voy a cebar!", 1.8);
+        }
+      }
+    } else if (c === 4) {
+      // 🙌 ¡Vamos equipo!: pequeño empujón de ánimo a compañeros cercanos
+      for (const pl of this.players) {
+        if (pl === sender) continue;
+        if (Math.hypot(pl.x - sender.x, pl.y - sender.y) <= 160) {
+          pl.mateBuffTimer = Math.max(pl.mateBuffTimer, 3.5);
+          this.context.spawnFX("star", pl.x + 32, pl.y + 32);
+          if (pl.isBot) pl.triggerEmote("🙌 ¡Vamos!", 1.6);
+        }
+      }
     }
   }
 
@@ -1028,6 +1147,8 @@ export class GameEngine {
 
   playFixEffects(obj, isSpec, who) {
     if (who) who.fixesCount += 1;
+    const wasUrgent = obj.urgentTimer > 0;
+    obj.urgentTimer = 0;
 
     // Combo de equipo y puntaje
     if (this.comboTimer > 0) {
@@ -1037,7 +1158,11 @@ export class GameEngine {
     }
     this.comboTimer = this.COMBO_WINDOW;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
-    const pts = (100 + (isSpec ? 50 : 0)) * this.combo;
+    let pts = (100 + (isSpec ? 50 : 0)) * this.combo;
+    if (wasUrgent) {
+      this.timeRemaining = Math.min(this.timeLimit + 15, this.timeRemaining + 5);
+      pts += 250;
+    }
     this.score += pts;
 
     obj.triggerFixPulse();
@@ -1046,12 +1171,18 @@ export class GameEngine {
     this.context.spawnFX("star", obj.centerX, obj.y + 24);
 
     const comboTag = this.combo >= 2 ? ` (x${this.combo})` : "";
+    const urgentTag = wasUrgent ? " ⚡+5s" : "";
     const msg = isSpec
-      ? `⚡ ¡Especialidad! +${pts}${comboTag}`
+      ? `⚡ ¡Especialidad! +${pts}${comboTag}${urgentTag}`
       : who && !who.isLocal
-        ? `✅ ¡${who.customName}! +${pts}${comboTag}`
-        : `✅ +${pts}${comboTag}`;
-    this.context.addFloatingText(msg, obj.centerX, obj.y - 6, this.combo >= 3 ? "#f9a8d4" : "#fde047");
+        ? `✅ ¡${who.customName}! +${pts}${comboTag}${urgentTag}`
+        : `✅ +${pts}${comboTag}${urgentTag}`;
+    this.context.addFloatingText(
+      msg,
+      obj.centerX,
+      obj.y - 6,
+      wasUrgent ? "#fb923c" : this.combo >= 3 ? "#f9a8d4" : "#fde047"
+    );
 
     this.flashAlpha = 0.14;
     this.shake(2.5, 0.12);
@@ -1073,6 +1204,19 @@ export class GameEngine {
     if (who && who.isLocal && this.ui.onTaskDone) {
       this.ui.onTaskDone({ type: obj.type, isSpec: !!isSpec, restoredLight });
     }
+  }
+
+  spawnUrgentTask() {
+    if (!this.running || this.objects.some((o) => o.isUrgent)) return;
+    const candidates = this.objects.filter(
+      (o) => o.type !== "mesa_mate" && o.state === "broken" && !o.claimedBy
+    );
+    if (candidates.length === 0) return;
+    const obj = candidates[Math.floor(Math.random() * candidates.length)];
+    obj.urgentTimer = 14;
+    this.soundFX.playUrgent();
+    this.context.addFloatingText("⚡ ¡PEDIDO URGENTE! +5s", obj.centerX, obj.y - 12, "#fb923c");
+    this.stateDirty = true;
   }
 
   // ===================== BONUS / POWER-UPS EN EL MAPA =====================
@@ -1172,6 +1316,7 @@ export class GameEngine {
         if (p && txt) {
           p.triggerEmote(txt);
           this.soundFX.playEmote();
+          this.applyTacticalEmote(Number(d.c), p);
         }
         break;
       }
@@ -1269,6 +1414,7 @@ export class GameEngine {
           o.row,
           o.state === "fixed" ? 1 : 0,
           o.claimedBy || null,
+          Math.round(o.urgentTimer),
         ]),
         pu: this.powerups.map((u) => [u.id, u.kind, u.col, u.row, Math.round(u.ttl * 10) / 10]),
         e: [...this.triggeredEvents],
@@ -1291,7 +1437,7 @@ export class GameEngine {
 
     if (Array.isArray(st.o)) {
       for (let i = 0; i < st.o.length; i++) {
-        const [type, col, row, fixedFlag, claimedBy] = st.o[i];
+        const [type, col, row, fixedFlag, claimedBy, urgentSec] = st.o[i];
         const nextState = fixedFlag ? "fixed" : "broken";
         let obj = this.objects[i];
         if (!obj) {
@@ -1306,6 +1452,7 @@ export class GameEngine {
           obj.state = nextState;
         }
         obj.claimedBy = nextState === "fixed" ? null : claimedBy || null;
+        obj.urgentTimer = nextState === "fixed" ? 0 : Math.max(0, Number(urgentSec) || 0);
       }
     }
 
@@ -1372,6 +1519,11 @@ export class GameEngine {
       this.comboTimer = Math.max(0, this.comboTimer - dt);
       if (this.comboTimer <= 0) this.combo = 1;
     }
+    if (this.botMateCooldown > 0) {
+      this.botMateCooldown = Math.max(0, this.botMateCooldown - dt);
+    }
+    for (const pg of this.pings) pg.elapsed += dt;
+    this.pings = this.pings.filter((pg) => pg.elapsed < pg.duration);
 
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
     if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 0.6);
@@ -1405,6 +1557,12 @@ export class GameEngine {
       if (this.nextPowerupTimer <= 0) {
         this.nextPowerupTimer = 22;
         this.spawnRandomPowerup();
+      }
+
+      this.nextUrgentTimer -= dt;
+      if (this.nextUrgentTimer <= 0) {
+        this.nextUrgentTimer = 22;
+        this.spawnUrgentTask();
       }
     }
 
@@ -1530,6 +1688,13 @@ export class GameEngine {
       panel.repairProgress = 0;
       panel.claimedBy = null;
       this.isBlackout = true;
+    } else if (ev.type === "acople_sonido") {
+      const sounds = this.objects.filter((o) => o.type === "sonido");
+      if (sounds.length === 0) return;
+      const snd = sounds.find((o) => o.state === "fixed") || sounds[0];
+      snd.state = "broken";
+      snd.repairProgress = 0;
+      snd.claimedBy = null;
     }
 
     this.chaosFeedback(ev);
@@ -1545,6 +1710,10 @@ export class GameEngine {
       const panel = this.objects.find((o) => o.type === "panel_electrico" && o.state === "broken");
       if (panel) this.context.spawnFX("spark", panel.centerX, panel.centerY);
       this.shake(9, 0.4);
+    } else if (ev.type === "acople_sonido") {
+      const snd = this.objects.find((o) => o.type === "sonido" && o.state === "broken") || this.objects.find((o) => o.type === "sonido");
+      if (snd) this.context.spawnFX("spark", snd.centerX, snd.centerY);
+      this.shake(7, 0.35);
     }
 
     this.soundFX.playChaos();
@@ -1677,6 +1846,19 @@ export class GameEngine {
     // 1. Mapa pre-renderizado
     ctx.drawImage(this.mapCanvas, 0, 0);
 
+    // 1b. Pings tácticos en el suelo
+    for (const pg of this.pings) {
+      const pr = Math.min(1, pg.elapsed / pg.duration);
+      ctx.save();
+      ctx.globalAlpha = (1 - pr) * 0.85;
+      ctx.strokeStyle = pg.color;
+      ctx.lineWidth = 3 * (1 - pr) + 1;
+      ctx.beginPath();
+      ctx.ellipse(pg.x, pg.y, 16 + pr * 48, 8 + pr * 22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 2. Manchas en el piso (debajo de jugadores)
     for (const obj of this.objects) {
       if (obj.type === "mancha") {
@@ -1747,6 +1929,56 @@ export class GameEngine {
       } else {
         target.drawHighlight(ctx, this.time, "#facc15");
         target.drawTooltip(ctx, this.getKeyLabel(), W, lp.color || "#facc15");
+      }
+    }
+
+    // 5b. Brújula direccional (urgentes, apagón o últimas tareas) y barra de combo
+    if (lp) {
+      const lc = lp.getCenter();
+      const brokenTasks = this.objects.filter((o) => o.type !== "mesa_mate" && o.state === "broken");
+      const showAllRemaining = brokenTasks.length > 0 && brokenTasks.length <= 2;
+      for (const o of brokenTasks) {
+        let indColor = null;
+        if (o.isUrgent) indColor = "#f97316";
+        else if (this.isBlackout && o.type === "panel_electrico") indColor = "#38bdf8";
+        else if (showAllRemaining) indColor = "#facc15";
+        if (!indColor) continue;
+
+        const dx = o.centerX - lc.x;
+        const dy = o.centerY - lc.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 140) continue;
+
+        const ang = Math.atan2(dy, dx);
+        const ix = lc.x + Math.cos(ang) * 42;
+        const iy = lc.y + Math.sin(ang) * 42;
+        ctx.save();
+        ctx.translate(ix, iy);
+        ctx.rotate(ang);
+        ctx.fillStyle = indColor;
+        ctx.strokeStyle = "#14111f";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-5, -5);
+        ctx.lineTo(-5, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (this.combo > 1 && this.comboTimer > 0) {
+        const ratio = Math.min(1, Math.max(0, this.comboTimer / this.COMBO_WINDOW));
+        const bw = 36;
+        const bx = lp.x + 32 - bw / 2;
+        const by = lp.y - 1;
+        ctx.save();
+        ctx.fillStyle = "rgba(20, 17, 31, 0.85)";
+        ctx.fillRect(bx, by, bw, 4);
+        ctx.fillStyle = this.combo >= 3 ? "#f97316" : "#facc15";
+        ctx.fillRect(bx, by, bw * ratio, 4);
+        ctx.restore();
       }
     }
 
