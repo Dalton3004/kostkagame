@@ -1079,7 +1079,9 @@ async function init() {
       setNetStatus(
         err && err.code
           ? err.message
-          : "No se pudo conectar al servidor WebSocket. Levantá el juego con: node server/server.js"
+          : location.hostname.endsWith("github.io")
+            ? "GitHub Pages solo sirve archivos estáticos: podés jugar Solo + Compas Bot acá mismo, o conectar un servidor Node con ?server=wss://tu-servidor/ws"
+            : "No se pudo conectar al servidor WebSocket. Levantá el juego con: node server/server.js"
       );
     } finally {
       connecting = false;
@@ -1113,7 +1115,9 @@ async function init() {
       setNetStatus(
         err && err.code
           ? err.message
-          : "No se pudo conectar al servidor WebSocket. Levantá el juego con: node server/server.js"
+          : location.hostname.endsWith("github.io")
+            ? "GitHub Pages solo sirve archivos estáticos: podés jugar Solo + Compas Bot acá mismo, o conectar un servidor Node con ?server=wss://tu-servidor/ws"
+            : "No se pudo conectar al servidor WebSocket. Levantá el juego con: node server/server.js"
       );
     } finally {
       connecting = false;

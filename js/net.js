@@ -76,7 +76,17 @@ export function clearInviteFromUrl() {
 /** Consulta las salas abiertas disponibles en el servidor (o [] si no hay servidor). */
 export async function fetchOpenRooms() {
   try {
-    const res = await fetch("./api/rooms", { cache: "no-store" });
+    let endpoint = "./api/rooms";
+    const override = new URLSearchParams(window.location.search).get("server");
+    if (override && /^wss?:\/\//i.test(override)) {
+      const u = new URL(override);
+      u.protocol = u.protocol === "wss:" ? "https:" : "http:";
+      u.pathname = "/api/rooms";
+      u.search = "";
+      u.hash = "";
+      endpoint = u.toString();
+    }
+    const res = await fetch(endpoint, { cache: "no-store" });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data.rooms) ? data.rooms : [];
