@@ -1,13 +1,22 @@
 import { SOLID_TILES } from "./levels.js";
 
+export const PLAYER_COLORS = [
+  "#7dd3fc",
+  "#fde047",
+  "#f9a8d4",
+  "#86efac",
+  "#fdba74",
+  "#c4b5fd",
+];
+
 // name: etiqueta corta | verb: acción mostrada en el tooltip
 export const OBJECT_LABELS = {
-  banco: { name: "Banco", verb: "Arreglar", repairTime: 2.6, fx: "dust", sound: "hammer" },
-  panel_electrico: { name: "Tablero", verb: "Reparar", repairTime: 3.0, fx: "spark", sound: "spark" },
-  mancha: { name: "Mancha", verb: "Limpiar", repairTime: 2.2, fx: "dust", sound: "clean" },
+  banco: { name: "Banco", verb: "Clavar", repairTime: 2.6, fx: "dust", sound: "hammer" },
+  panel_electrico: { name: "Tablero", verb: "Conectar", repairTime: 3.0, fx: "spark", sound: "spark" },
+  mancha: { name: "Mancha", verb: "Fregar", repairTime: 2.2, fx: "dust", sound: "clean" },
   pared_rota: { name: "Pared", verb: "Pintar", repairTime: 2.8, fx: "dust", sound: "hammer" },
-  sonido: { name: "Sonido", verb: "Conectar", repairTime: 2.8, fx: "spark", sound: "spark" },
-  mesa_mate: { name: "Mate", verb: "Tomar", repairTime: 0.85, fx: "star", sound: "mate" },
+  sonido: { name: "Sonido", verb: "Calibrar", repairTime: 2.8, fx: "spark", sound: "spark" },
+  mesa_mate: { name: "Mate", verb: "Cebar", repairTime: 0.85, fx: "star", sound: "mate" },
 };
 
 const DEFAULT_META = { name: "Objeto", verb: "Arreglar", repairTime: 2.5, fx: "dust", sound: "hammer" };
@@ -50,6 +59,7 @@ export class ChurchObject {
     this.meta = { ...DEFAULT_META, name: type, ...(OBJECT_LABELS[type] || {}) };
     this.repairTime = this.meta.repairTime;
     this.repairProgress = 0;
+    this.claimedBy = null; // ID del jugador que está haciendo el minijuego ahora
     this.animTimer = Math.random() * 2;
     this.config = config || null; // puede faltar si el manifiesto no trae este objeto
     this.fixPulse = 0; // segundos restantes del pulso visual al completar
@@ -89,7 +99,7 @@ export class ChurchObject {
     if (this.fixPulse > 0) this.fixPulse = Math.max(0, this.fixPulse - dt);
   }
 
-  draw(ctx, sheet) {
+  draw(ctx, sheet, claimColor = null) {
     const ts = this.tileSize;
     const stateSpec = this.config ? this.config[this.state] || this.config.broken || this.config.fixed : null;
 
@@ -140,6 +150,17 @@ export class ChurchObject {
     }
     ctx.restore();
 
+    // Si otro jugador lo tiene reclamado, marcarlo suavemente
+    if (this.claimedBy && this.state === "broken") {
+      ctx.save();
+      ctx.strokeStyle = claimColor || "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([5, 4]);
+      roundRectPath(ctx, this.x + 3, this.y + 3, ts - 6, ts - 6, 10);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Anillo expansivo de "¡Listo!"
     if (this.fixPulse > 0) {
       const p = 1 - this.fixPulse / FIX_PULSE_DURATION;
@@ -157,21 +178,23 @@ export class ChurchObject {
       const floatY = Math.sin(this.animTimer * 5) * 3;
       const badgeX = this.centerX;
       const badgeY = this.y - 4 + floatY;
+      const isClaimed = !!this.claimedBy && this.state === "broken";
 
       ctx.save();
       ctx.beginPath();
       ctx.arc(badgeX, badgeY, 11, 0, Math.PI * 2);
-      ctx.fillStyle = this.type === "mesa_mate" ? "#16a34a" : "#ef4444";
+      ctx.fillStyle = this.type === "mesa_mate" ? "#16a34a" : isClaimed ? claimColor || "#0284c7" : "#ef4444";
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
 
       ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 12px Nunito, sans-serif";
+      ctx.font = "bold 11px Nunito, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(this.type === "mesa_mate" ? "🧉" : "!", badgeX, badgeY + 0.5);
+      const icon = this.type === "mesa_mate" ? "🧉" : isClaimed ? "🔧" : "!";
+      ctx.fillText(icon, badgeX, badgeY + 0.5);
       ctx.restore();
     }
   }
@@ -212,12 +235,12 @@ export class ChurchObject {
   /**
    * Tooltip compacto sobre el objeto. keyLabel ej: "[ESPACIO]" o "🛠️".
    */
-  drawTooltip(ctx, keyLabel, canvasWidth, keyColor = "#facc15") {
-    const actionText = ` ${this.meta.verb} ${this.meta.name}`;
+  drawTooltip(ctx, keyLabel, canvasWidth, keyColor = "#facc15", customActionText = null) {
+    const actionText = customActionText || ` ${this.meta.verb} ${this.meta.name}`;
     ctx.save();
     ctx.font = "900 12px Nunito, sans-serif";
     ctx.textBaseline = "middle";
-    const keyW = ctx.measureText(keyLabel).width;
+    const keyW = keyLabel ? ctx.measureText(keyLabel).width : 0;
     const actW = ctx.measureText(actionText).width;
     const padX = 8;
     const w = keyW + actW + padX * 2;
@@ -240,8 +263,10 @@ export class ChurchObject {
     ctx.stroke();
 
     ctx.textAlign = "left";
-    ctx.fillStyle = keyColor;
-    ctx.fillText(keyLabel, x + padX, cy + 0.5);
+    if (keyLabel) {
+      ctx.fillStyle = keyColor;
+      ctx.fillText(keyLabel, x + padX, cy + 0.5);
+    }
     ctx.fillStyle = "#ffffff";
     ctx.fillText(actionText, x + padX + keyW, cy + 0.5);
     ctx.restore();
@@ -326,24 +351,29 @@ export class FloatingText {
 }
 
 export class Player {
-  constructor({ playerIndex, charId, customName, charConfig, x, y, animator }) {
+  constructor({ id = "local", isLocal = true, playerIndex = 1, name, customName, color, charId, charConfig, x, y, animator }) {
+    this.id = id;
+    this.isLocal = isLocal;
     this.playerIndex = playerIndex;
     this.charId = charId;
-    this.customName = customName || charConfig.name;
+    this.customName = name || customName || charConfig.name;
+    this.name = this.customName;
+    this.color = color || PLAYER_COLORS[(playerIndex - 1) % PLAYER_COLORS.length];
     this.role = charConfig.role;
     this.specialty = charConfig.specialty;
     this.x = x;
     this.y = y;
+    this.targetX = x;
+    this.targetY = y;
     this.size = 64;
     this.baseSpeed = 195;
     this.animator = animator;
     this.flipX = false;
     this.currentAnim = "idle";
     this.mateBuffTimer = 0;
-    this.fxCooldown = 0;
-    this.soundCooldown = 0;
-    this.activeTarget = null; // objeto que está reparando ahora mismo
-    this.nearbyTarget = null; // objeto interactuable en rango (para resaltar)
+    this.busy = false; // haciendo un minijuego
+    this.workProgress = 0; // 0..1 visible sobre el personaje
+    this.nearbyTarget = null;
   }
 
   getFeetHitbox(nx = this.x, ny = this.y) {
@@ -406,18 +436,20 @@ export class Player {
     return best;
   }
 
-  update(dt, controls, context) {
-    const { map, tileSize, objects, soundFX, spawnFX, addFloatingText, onObjectFixed, onMateTaken } = context;
-
+  updateLocal(dt, controls, { map, tileSize, objects }) {
     if (this.mateBuffTimer > 0) {
       this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
     }
-    if (this.fxCooldown > 0) this.fxCooldown -= dt;
-    if (this.soundCooldown > 0) this.soundCooldown -= dt;
 
-    const speedMult = this.mateBuffTimer > 0 ? 1.5 : 1.0;
-    const speed = this.baseSpeed * speedMult;
+    if (this.busy) {
+      this.currentAnim = "action";
+      this.nearbyTarget = this.findNearestInteractable(objects);
+      this.animator.setAnimation("action");
+      this.animator.update(dt);
+      return;
+    }
 
+    const speed = this.baseSpeed * (this.mateBuffTimer > 0 ? 1.5 : 1.0);
     let dx = controls.dx;
     let dy = controls.dy;
     if (dx !== 0 && dy !== 0) {
@@ -439,53 +471,9 @@ export class Player {
       }
     }
 
-    const target = this.findNearestInteractable(objects);
-    this.nearbyTarget = target;
-    this.activeTarget = null;
+    this.nearbyTarget = this.findNearestInteractable(objects);
 
-    if (controls.action && target) {
-      this.activeTarget = target;
-      this.currentAnim = "action";
-
-      const isSpecialist = this.specialty === target.type;
-      const specMult = isSpecialist ? 1.4 : 1.0;
-      const mateWorkMult = this.mateBuffTimer > 0 ? 1.2 : 1.0;
-
-      target.repairProgress += dt * specMult * mateWorkMult;
-
-      if (this.fxCooldown <= 0) {
-        spawnFX(target.meta.fx, target.centerX, target.y + 28);
-        this.fxCooldown = 0.32;
-      }
-
-      if (this.soundCooldown <= 0) {
-        soundFX.playWork(target.meta.sound);
-        this.soundCooldown = 0.28;
-      }
-
-      if (target.repairProgress >= target.repairTime) {
-        target.repairProgress = 0;
-        target.triggerFixPulse();
-
-        if (target.type === "mesa_mate") {
-          this.mateBuffTimer = 15;
-          soundFX.playMate();
-          spawnFX("star", this.x + 32, this.y + 20);
-          addFloatingText("🧉 ¡Mate cargado! +50% Vel.", this.x + 32, this.y - 8, "#4ade80");
-          if (onMateTaken) onMateTaken(this, target);
-        } else {
-          target.state = "fixed";
-          soundFX.playComplete();
-          spawnFX("star", target.centerX, target.y + 24);
-          const msg = isSpecialist ? "⚡ ¡Especialidad +40%!" : "✅ ¡Impecable!";
-          addFloatingText(msg, target.centerX, target.y - 6, "#fde047");
-          onObjectFixed(target, this);
-        }
-        // Tras completar, el objetivo ya no está activo en este frame
-        this.activeTarget = null;
-        this.nearbyTarget = target.isInteractable ? target : null;
-      }
-    } else if (isMoving) {
+    if (isMoving) {
       if (Math.abs(dx) > Math.abs(dy)) {
         this.currentAnim = "walk_side";
         this.flipX = dx < 0;
@@ -504,7 +492,58 @@ export class Player {
     this.animator.update(dt);
   }
 
+  applyRemote(st) {
+    if (!st) return;
+    if (Number.isFinite(st.x)) this.targetX = st.x;
+    if (Number.isFinite(st.y)) this.targetY = st.y;
+    if (Math.hypot(this.targetX - this.x, this.targetY - this.y) > 192) {
+      this.x = this.targetX;
+      this.y = this.targetY;
+    }
+    this.currentAnim = st.a || "idle";
+    this.flipX = !!st.f;
+    this.busy = !!st.b;
+    this.workProgress = Number(st.w) || 0;
+    this.mateBuffTimer = Number(st.m) || 0;
+  }
+
+  updateRemote(dt) {
+    const k = Math.min(1, dt * 12);
+    this.x += (this.targetX - this.x) * k;
+    this.y += (this.targetY - this.y) * k;
+    if (this.mateBuffTimer > 0) {
+      this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
+    }
+    this.animator.setAnimation(this.busy ? "action" : this.currentAnim);
+    this.animator.update(dt);
+  }
+
+  netState() {
+    return {
+      k: "p",
+      x: Math.round(this.x),
+      y: Math.round(this.y),
+      a: this.currentAnim,
+      f: this.flipX ? 1 : 0,
+      b: this.busy ? 1 : 0,
+      w: Math.round(this.workProgress * 100) / 100,
+      m: Math.round(this.mateBuffTimer * 10) / 10,
+    };
+  }
+
   draw(ctx, sheet) {
+    // Aro sutil bajo los pies para ubicar rápido a tu propio personaje
+    if (this.isLocal) {
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.ellipse(this.x + 32, this.y + 57, 17, 6.5, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (this.mateBuffTimer > 0) {
       ctx.save();
       ctx.beginPath();
@@ -520,15 +559,14 @@ export class Player {
     ctx.save();
     ctx.font = "800 12px Nunito, sans-serif";
     ctx.textAlign = "center";
-    const labelColor = this.playerIndex === 1 ? "#7dd3fc" : "#fde047";
     ctx.lineWidth = 3.5;
     ctx.strokeStyle = "#14111f";
     ctx.strokeText(this.customName, this.x + 32, this.y - 4);
-    ctx.fillStyle = labelColor;
+    ctx.fillStyle = this.color;
     ctx.fillText(this.customName, this.x + 32, this.y - 4);
 
-    if (this.activeTarget) {
-      const ratio = Math.min(1, this.activeTarget.repairProgress / this.activeTarget.repairTime);
+    if (this.busy) {
+      const ratio = Math.min(1, Math.max(0, this.workProgress));
       const cx = this.x + 32;
       const cy = this.y - 24;
       const radius = 12;
@@ -544,7 +582,7 @@ export class Player {
       ctx.beginPath();
       ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
       ctx.lineWidth = 3.5;
-      ctx.strokeStyle = this.specialty === this.activeTarget.type ? "#38bdf8" : "#22c55e";
+      ctx.strokeStyle = this.color;
       ctx.stroke();
     }
     ctx.restore();

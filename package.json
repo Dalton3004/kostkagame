@@ -1,0 +1,13 @@
+{
+  "name": "brigada-de-servicio",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Juego cooperativo arcade 2D con salas multijugador online",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

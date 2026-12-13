@@ -1,5 +1,5 @@
-import { TILE_CODES, getStarRating } from "./levels.js";
-import { ChurchObject, ParticleFX, FloatingText, Player } from "./entities.js";
+import { TILE_CODES, getStarRating, getTimeLimit } from "./levels.js";
+import { ChurchObject, ParticleFX, FloatingText, Player, PLAYER_COLORS } from "./entities.js";
 
 const PREFERS_REDUCED_MOTION =
   typeof window !== "undefined" &&
@@ -149,7 +149,6 @@ export class SoundFX {
     if (this.ctx.state === "running") this.removeUnlockListeners();
   }
 
-  // Compatibilidad con la Etapa 1
   ensureContext() {
     this.unlock();
   }
@@ -190,6 +189,25 @@ export class SoundFX {
     } else {
       this.tone(190, 0.08, "square", 0.08);
     }
+  }
+
+  playHit() {
+    this.tone(740, 0.07, "triangle", 0.09, 0);
+    this.tone(987.77, 0.09, "triangle", 0.08, 0.05);
+  }
+
+  playMiss() {
+    this.tone(210, 0.14, "sawtooth", 0.09, 0);
+    this.tone(165, 0.16, "sawtooth", 0.08, 0.08);
+  }
+
+  playTick() {
+    this.tone(540, 0.04, "sine", 0.05, 0);
+  }
+
+  playJoin() {
+    this.tone(587.33, 0.08, "triangle", 0.07, 0);
+    this.tone(880, 0.12, "triangle", 0.08, 0.07);
   }
 
   playComplete() {
@@ -259,9 +277,13 @@ export class SoundFX {
   }
 }
 
+const ACTION_CODES = new Set(["Space", "KeyE", "Enter"]);
+
 export class InputHandler {
   constructor() {
     this.keys = new Set();
+    this.justPressed = new Set();
+    this.justReleasedAction = false;
     this.touchDirs = new Set();
     this.touchAction = false;
     this.lastInputType =
@@ -270,15 +292,22 @@ export class InputHandler {
     window.addEventListener("keydown", (e) => {
       const tag = document.activeElement?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code) && !typing) {
+      if (typing) return;
+
+      if (
+        document.body.dataset.screen === "game" &&
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)
+      ) {
         e.preventDefault();
       }
-      if (!typing) this.lastInputType = "keyboard";
+      this.lastInputType = "keyboard";
+      if (!e.repeat) this.justPressed.add(e.code);
       this.keys.add(e.code);
     });
 
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
+      if (ACTION_CODES.has(e.code)) this.justReleasedAction = true;
     });
 
     window.addEventListener("blur", () => this.releaseAll());
@@ -289,6 +318,8 @@ export class InputHandler {
 
   releaseAll() {
     this.keys.clear();
+    this.justPressed.clear();
+    this.justReleasedAction = false;
     this.touchDirs.clear();
     this.touchAction = false;
     if (this.dpadButtons) this.dpadButtons.forEach((b) => b.classList.remove("pressed"));
@@ -296,7 +327,7 @@ export class InputHandler {
   }
 
   /**
-   * D-Pad de superficie única: se puede deslizar el dedo entre direcciones sin levantarlo
+   * D-Pad de superficie única: permite deslizar el dedo entre direcciones sin levantarlo
    * (incluye diagonales). El botón de acción rastrea su propio pointerId para multitouch.
    */
   bindTouchControls(dpadEl, actionBtnEl) {
@@ -311,6 +342,9 @@ export class InputHandler {
     let dpadPointer = null;
 
     const applyDirs = (dirs) => {
+      for (const d of dirs) {
+        if (!this.touchDirs.has(d)) this.justPressed.add(`Touch_${d}`);
+      }
       this.touchDirs.clear();
       dirs.forEach((d) => this.touchDirs.add(d));
       Object.entries(btnByDir).forEach(([dir, b]) => b.classList.toggle("pressed", dirs.includes(dir)));
@@ -324,8 +358,8 @@ export class InputHandler {
       const dy = clientY - cy;
       const dead = rect.width * 0.12;
       if (Math.hypot(dx, dy) < dead) return [];
-      const angle = Math.atan2(dy, dx); // -PI..PI, 0 = derecha
-      const sector = Math.round(angle / (Math.PI / 4)); // 8 sectores
+      const angle = Math.atan2(dy, dx);
+      const sector = Math.round(angle / (Math.PI / 4));
       const map = {
         0: ["right"],
         1: ["right", "down"],
@@ -347,7 +381,7 @@ export class InputHandler {
       try {
         dpadEl.setPointerCapture(e.pointerId);
       } catch {
-        /* algunos navegadores viejos */
+        /* ignorar */
       }
       applyDirs(dirsFromPoint(e.clientX, e.clientY));
     });
@@ -376,6 +410,7 @@ export class InputHandler {
       } catch {
         /* ignorar */
       }
+      if (!this.touchAction) this.justPressed.add("TouchAction");
       this.touchAction = true;
       actionBtnEl.classList.add("pressed");
       if (navigator.vibrate) navigator.vibrate(8);
@@ -383,6 +418,7 @@ export class InputHandler {
     const endAction = (e) => {
       if (e.pointerId !== actionPointer) return;
       actionPointer = null;
+      if (this.touchAction) this.justReleasedAction = true;
       this.touchAction = false;
       actionBtnEl.classList.remove("pressed");
     };
@@ -392,41 +428,46 @@ export class InputHandler {
     actionBtnEl.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
-  getPlayerControls(playerIndex, isTwoPlayer) {
-    let dx = 0;
-    let dy = 0;
-    let action = false;
+  snapshot() {
+    const left = this.keys.has("KeyA") || this.keys.has("ArrowLeft") || this.touchDirs.has("left");
+    const right = this.keys.has("KeyD") || this.keys.has("ArrowRight") || this.touchDirs.has("right");
+    const up = this.keys.has("KeyW") || this.keys.has("ArrowUp") || this.touchDirs.has("up");
+    const down = this.keys.has("KeyS") || this.keys.has("ArrowDown") || this.touchDirs.has("down");
+    const action =
+      this.keys.has("Space") ||
+      this.keys.has("KeyE") ||
+      this.keys.has("Enter") ||
+      this.touchAction;
 
-    if (!isTwoPlayer) {
-      if (this.keys.has("KeyA") || this.keys.has("ArrowLeft") || this.touchDirs.has("left")) dx -= 1;
-      if (this.keys.has("KeyD") || this.keys.has("ArrowRight") || this.touchDirs.has("right")) dx += 1;
-      if (this.keys.has("KeyW") || this.keys.has("ArrowUp") || this.touchDirs.has("up")) dy -= 1;
-      if (this.keys.has("KeyS") || this.keys.has("ArrowDown") || this.touchDirs.has("down")) dy += 1;
-      action =
-        this.keys.has("Space") ||
-        this.keys.has("KeyE") ||
-        this.keys.has("Enter") ||
-        this.touchAction;
-    } else if (playerIndex === 1) {
-      if (this.keys.has("KeyA") || this.touchDirs.has("left")) dx -= 1;
-      if (this.keys.has("KeyD") || this.touchDirs.has("right")) dx += 1;
-      if (this.keys.has("KeyW") || this.touchDirs.has("up")) dy -= 1;
-      if (this.keys.has("KeyS") || this.touchDirs.has("down")) dy += 1;
-      action = this.keys.has("Space") || this.keys.has("KeyE") || this.touchAction;
-    } else {
-      if (this.keys.has("ArrowLeft")) dx -= 1;
-      if (this.keys.has("ArrowRight")) dx += 1;
-      if (this.keys.has("ArrowUp")) dy -= 1;
-      if (this.keys.has("ArrowDown")) dy += 1;
-      action = this.keys.has("Enter") || this.keys.has("ShiftRight") || this.keys.has("Numpad0");
-    }
+    const jp = this.justPressed;
+    const snap = {
+      dx: (right ? 1 : 0) - (left ? 1 : 0),
+      dy: (down ? 1 : 0) - (up ? 1 : 0),
+      left,
+      right,
+      up,
+      down,
+      action,
+      leftP: jp.has("KeyA") || jp.has("ArrowLeft") || jp.has("Touch_left"),
+      rightP: jp.has("KeyD") || jp.has("ArrowRight") || jp.has("Touch_right"),
+      upP: jp.has("KeyW") || jp.has("ArrowUp") || jp.has("Touch_up"),
+      downP: jp.has("KeyS") || jp.has("ArrowDown") || jp.has("Touch_down"),
+      actionP: jp.has("Space") || jp.has("KeyE") || jp.has("Enter") || jp.has("TouchAction"),
+      actionR: this.justReleasedAction,
+      escP: jp.has("Escape"),
+    };
+    this.justPressed.clear();
+    this.justReleasedAction = false;
+    return snap;
+  }
 
-    return { dx, dy, action };
+  getPlayerControls() {
+    return this.snapshot();
   }
 }
 
 export class GameEngine {
-  constructor({ canvas, sheet, config, input, soundFX, ui }) {
+  constructor({ canvas, sheet, config, input, soundFX, minigames, ui }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.ctx.imageSmoothingEnabled = false;
@@ -434,6 +475,7 @@ export class GameEngine {
     this.config = config;
     this.input = input;
     this.soundFX = soundFX;
+    this.minigames = minigames || null;
     this.ui = ui;
 
     // Canvas auxiliar reutilizable para el efecto de apagón (creado UNA sola vez)
@@ -442,7 +484,7 @@ export class GameEngine {
     this.maskCanvas.height = canvas.height;
     this.maskCtx = this.maskCanvas.getContext("2d");
 
-    // "Linterna" pre-renderizada: evita crear un radialGradient por jugador en cada frame
+    // "Linterna" pre-renderizada
     this.lightRadius = 140;
     this.lightSprite = document.createElement("canvas");
     this.lightSprite.width = this.lightRadius * 2;
@@ -470,17 +512,34 @@ export class GameEngine {
     this.time = 0;
 
     this.level = null;
+    this.timeLimit = 110;
+    this.timeRemaining = 0;
     this.players = [];
+    this.playersById = new Map();
+    this.localPlayer = null;
+    this.selfId = "local";
+    this.session = null;
+    this.isHost = true;
+
     this.objects = [];
     this.particles = [];
     this.floatingTexts = [];
-    this.timeRemaining = 0;
     this.triggeredEvents = new Set();
     this.bannerTimer = 0;
     this.isBlackout = false;
     this.blackoutAlpha = 0;
     this.blackoutFlicker = 0;
-    this.isTwoPlayer = false;
+
+    // Estado de minijuegos y red
+    this.activeObjectIdx = null;
+    this.pendingClaimIdx = null;
+    this.pendingClaimTimer = 0;
+    this.pendingFix = new Map();
+    this.posSendTimer = 0;
+    this.stateSendTimer = 0;
+    this.stateDirty = false;
+    this.lastSentBusy = false;
+    this.lastSentAnim = "";
 
     // Game feel
     this.shakeTime = 0;
@@ -506,32 +565,18 @@ export class GameEngine {
       addFloatingText: (text, x, y, color) => {
         this.floatingTexts.push(new FloatingText(text, x, y, color));
       },
-      onObjectFixed: (obj) => {
-        this.flashAlpha = 0.14;
-        this.shake(2.5, 0.12);
-        if (this.ui.pulseProgress) this.ui.pulseProgress();
-        if (navigator.vibrate) navigator.vibrate(18);
-        if (obj.type === "panel_electrico") {
-          const anyBrokenPanel = this.objects.some(
-            (o) => o.type === "panel_electrico" && o.state === "broken"
-          );
-          if (!anyBrokenPanel && this.isBlackout) {
-            this.isBlackout = false;
-            this.context.addFloatingText("💡 ¡Volvió la luz!", obj.centerX, obj.y - 20, "#fef08a");
-          }
-        }
-      },
-      onMateTaken: () => {
-        this.flashAlpha = 0.08;
-      },
     };
   }
 
-  startLevel(levelData, selectedSquad, isTwoPlayer) {
+  startLevel({ level, roster, selfId = "local", session = null }) {
     this.stop();
-    this.level = levelData;
-    this.isTwoPlayer = isTwoPlayer;
-    this.timeRemaining = levelData.timeLimit;
+    this.level = level;
+    this.session = session;
+    this.selfId = selfId;
+    this.isHost = !session || session.isHost;
+
+    this.timeLimit = getTimeLimit(level, roster.length);
+    this.timeRemaining = this.timeLimit;
     this.triggeredEvents.clear();
     this.particles = [];
     this.floatingTexts = [];
@@ -543,29 +588,48 @@ export class GameEngine {
     this.flashAlpha = 0;
     this.time = 0;
     this.lastActionHint = "";
+
+    this.activeObjectIdx = null;
+    this.pendingClaimIdx = null;
+    this.pendingClaimTimer = 0;
+    this.pendingFix.clear();
+    this.posSendTimer = 0;
+    this.stateSendTimer = 0;
+    this.stateDirty = false;
+    this.lastSentBusy = false;
+    this.lastSentAnim = "";
+
     this.ui.hideEventBanner();
     this.ui.hideResultModal();
 
     const tileSize = this.config.tileSize;
-    this.objects = levelData.objects.map(
+    this.objects = level.objects.map(
       (o) => new ChurchObject(o.type, o.col, o.row, o.state, tileSize, this.config.objects[o.type])
     );
 
-    this.players = selectedSquad.map((sel, idx) => {
-      const spawn = levelData.spawns[idx] || levelData.spawns[0];
-      const charConf = this.config.characters[sel.charId];
-      return new Player({
+    this.playersById.clear();
+    this.localPlayer = null;
+    this.players = roster.map((entry, idx) => {
+      const spawn = level.spawns[idx] || level.spawns[idx % level.spawns.length] || { col: 7, row: 9 };
+      const charConf = this.config.characters[entry.charId] || Object.values(this.config.characters)[0];
+      const p = new Player({
+        id: entry.id,
+        isLocal: entry.id === selfId,
         playerIndex: idx + 1,
-        charId: sel.charId,
-        customName: sel.customName,
+        name: entry.name,
+        color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+        charId: entry.charId,
         charConfig: charConf,
         x: spawn.col * tileSize,
         y: spawn.row * tileSize,
         animator: new SpriteAnimator(charConf.animations, "idle"),
       });
+      this.playersById.set(p.id, p);
+      if (p.isLocal) this.localPlayer = p;
+      return p;
     });
 
-    this.context.map = levelData.map;
+    this.context.map = level.map;
     this.context.objects = this.objects;
 
     this.prerenderMap();
@@ -615,6 +679,10 @@ export class GameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.minigames) this.minigames.close(true);
+    this.activeObjectIdx = null;
+    this.pendingClaimIdx = null;
+    this.pendingClaimTimer = 0;
     this.soundFX.stopMusic();
     if (this.ui.setActionHint) this.ui.setActionHint({ ready: false, verb: "" });
     this.lastActionHint = "";
@@ -653,6 +721,344 @@ export class GameEngine {
     };
   }
 
+  setHost(isHost) {
+    const becameHost = !this.isHost && !!isHost;
+    this.isHost = !!isHost;
+    if (becameHost) {
+      this.stateDirty = true;
+      // Si estaba esperando confirmación del host anterior, desbloquear
+      if (this.pendingClaimIdx != null) {
+        const idx = this.pendingClaimIdx;
+        this.pendingClaimIdx = null;
+        this.pendingClaimTimer = 0;
+        const obj = this.objects[idx];
+        if (obj && obj.state === "broken" && (!obj.claimedBy || obj.claimedBy === this.selfId)) {
+          obj.claimedBy = this.selfId;
+          this.openMinigame(idx, obj);
+        }
+      }
+    }
+  }
+
+  removePlayer(id) {
+    const p = this.playersById.get(id);
+    if (!p) return;
+    this.playersById.delete(id);
+    this.players = this.players.filter((pl) => pl.id !== id);
+    for (const obj of this.objects) {
+      if (obj.claimedBy === id) {
+        obj.claimedBy = null;
+        this.stateDirty = true;
+      }
+    }
+  }
+
+  // ===================== INTERACCIÓN Y MINIJUEGOS =====================
+  requestInteract(obj) {
+    const idx = this.objects.indexOf(obj);
+    if (idx < 0) return;
+
+    if (obj.type === "mesa_mate") {
+      this.openMinigame(idx, obj);
+      return;
+    }
+    if (obj.state !== "broken") return;
+
+    if (obj.claimedBy && obj.claimedBy !== this.selfId) {
+      this.soundFX.playMiss();
+      this.context.addFloatingText("🔒 Otro servidor está ahí", obj.centerX, obj.y - 8, "#fca5a5");
+      return;
+    }
+
+    if (this.isHost || !this.session || !this.session.online) {
+      obj.claimedBy = this.selfId;
+      this.stateDirty = true;
+      this.openMinigame(idx, obj);
+    } else {
+      if (this.pendingClaimIdx != null) return;
+      this.pendingClaimIdx = idx;
+      this.pendingClaimTimer = 1.2;
+      this.session.sendGame({ k: "claim", i: idx }, "host");
+    }
+  }
+
+  openMinigame(idx, obj) {
+    if (!this.minigames || !this.localPlayer) return;
+    this.activeObjectIdx = idx;
+    this.localPlayer.busy = true;
+    this.localPlayer.workProgress = 0;
+
+    const specialist = this.localPlayer.specialty === obj.type;
+    const mate = this.localPlayer.mateBuffTimer > 0;
+    const touch = this.input.lastInputType === "touch";
+
+    this.minigames.open({
+      type: obj.type,
+      specialist,
+      mate,
+      touch,
+      soundFX: this.soundFX,
+      onProgress: (p) => {
+        if (this.localPlayer) this.localPlayer.workProgress = p;
+      },
+      onSuccess: () => this.onMinigameSuccess(idx),
+      onCancel: () => this.onMinigameCancel(idx),
+    });
+  }
+
+  onMinigameSuccess(idx) {
+    const obj = this.objects[idx];
+    if (this.localPlayer) {
+      this.localPlayer.busy = false;
+      this.localPlayer.workProgress = 0;
+    }
+    this.activeObjectIdx = null;
+    if (!obj) return;
+
+    if (obj.type === "mesa_mate") {
+      obj.triggerFixPulse();
+      if (this.localPlayer) {
+        this.localPlayer.mateBuffTimer = 15;
+        this.context.spawnFX("star", this.localPlayer.x + 32, this.localPlayer.y + 20);
+        this.context.addFloatingText("🧉 ¡Mate cargado! +50% Vel.", this.localPlayer.x + 32, this.localPlayer.y - 8, "#4ade80");
+      }
+      this.soundFX.playMate();
+      this.flashAlpha = 0.08;
+      return;
+    }
+
+    const isSpec = !!(this.localPlayer && this.localPlayer.specialty === obj.type);
+    if (this.isHost || !this.session || !this.session.online) {
+      this.hostApplyFix(idx, this.selfId, isSpec);
+    } else {
+      // Optimista: marcamos localmente y enviamos al host
+      obj.state = "fixed";
+      obj.claimedBy = null;
+      this.pendingFix.set(idx, performance.now() + 3000);
+      this.playFixEffects(obj, isSpec, this.localPlayer);
+      this.session.sendGame({ k: "fix", i: idx, s: isSpec ? 1 : 0 }, "host");
+    }
+  }
+
+  onMinigameCancel(idx) {
+    if (this.localPlayer) {
+      this.localPlayer.busy = false;
+      this.localPlayer.workProgress = 0;
+    }
+    this.activeObjectIdx = null;
+    const obj = idx != null ? this.objects[idx] : null;
+    if (!obj || obj.type === "mesa_mate") return;
+
+    if (this.isHost || !this.session || !this.session.online) {
+      if (obj.claimedBy === this.selfId) {
+        obj.claimedBy = null;
+        this.stateDirty = true;
+      }
+    } else {
+      if (obj.claimedBy === this.selfId) obj.claimedBy = null;
+      this.session.sendGame({ k: "release", i: idx }, "host");
+    }
+  }
+
+  hostApplyFix(idx, byId, isSpec) {
+    const obj = this.objects[idx];
+    if (!obj) return;
+    obj.claimedBy = null;
+    if (obj.state !== "fixed") {
+      obj.state = "fixed";
+      obj.repairProgress = 0;
+      const who = this.playersById.get(byId) || null;
+      this.playFixEffects(obj, isSpec, who);
+      if (this.session && this.session.online) {
+        this.session.sendGame({ k: "fixed", i: idx, by: byId, s: isSpec ? 1 : 0 }, "all");
+      }
+    }
+    this.stateDirty = true;
+  }
+
+  onFixedBroadcast(idx, byId, isSpec) {
+    this.pendingFix.delete(idx);
+    const obj = this.objects[idx];
+    if (!obj) return;
+    obj.claimedBy = null;
+    if (obj.state !== "fixed") {
+      obj.state = "fixed";
+      obj.repairProgress = 0;
+      const who = this.playersById.get(byId) || null;
+      this.playFixEffects(obj, isSpec, who);
+    }
+    if (this.activeObjectIdx === idx && this.minigames && this.minigames.isOpen) {
+      this.minigames.close(true);
+      if (this.localPlayer) {
+        this.localPlayer.busy = false;
+        this.localPlayer.workProgress = 0;
+      }
+      this.activeObjectIdx = null;
+    }
+  }
+
+  playFixEffects(obj, isSpec, who) {
+    obj.triggerFixPulse();
+    this.soundFX.playComplete();
+    this.context.spawnFX("star", obj.centerX, obj.y + 24);
+    const msg = isSpec
+      ? "⚡ ¡Especialidad!"
+      : who && !who.isLocal
+        ? `✅ ¡${who.customName}!`
+        : "✅ ¡Impecable!";
+    this.context.addFloatingText(msg, obj.centerX, obj.y - 6, "#fde047");
+
+    this.flashAlpha = 0.14;
+    this.shake(2.5, 0.12);
+    if (this.ui.pulseProgress) this.ui.pulseProgress();
+    if (who && who.isLocal && navigator.vibrate) navigator.vibrate(18);
+
+    if (obj.type === "panel_electrico") {
+      const anyBrokenPanel = this.objects.some(
+        (o) => o.type === "panel_electrico" && o.state === "broken"
+      );
+      if (!anyBrokenPanel && this.isBlackout) {
+        this.isBlackout = false;
+        this.context.addFloatingText("💡 ¡Volvió la luz!", obj.centerX, obj.y - 20, "#fef08a");
+      }
+    }
+  }
+
+  // ===================== MENSAJES DE RED =====================
+  onNetMessage(from, d) {
+    if (!this.running || !d || typeof d.k !== "string") return;
+
+    switch (d.k) {
+      case "p": {
+        const p = this.playersById.get(from);
+        if (p && !p.isLocal) p.applyRemote(d);
+        break;
+      }
+      case "claim": {
+        if (!this.isHost) return;
+        const idx = Number(d.i);
+        const obj = this.objects[idx];
+        const ok = !!obj && obj.state === "broken" && (!obj.claimedBy || obj.claimedBy === from);
+        if (ok) {
+          obj.claimedBy = from;
+          this.stateDirty = true;
+        }
+        this.session.sendGame(
+          { k: "claimR", i: idx, ok: ok ? 1 : 0, by: obj ? obj.claimedBy : null },
+          from
+        );
+        break;
+      }
+      case "claimR": {
+        const idx = Number(d.i);
+        if (this.pendingClaimIdx === idx) {
+          this.pendingClaimIdx = null;
+          this.pendingClaimTimer = 0;
+        }
+        const obj = this.objects[idx];
+        if (!obj) return;
+        if (d.ok) {
+          obj.claimedBy = this.selfId;
+          this.openMinigame(idx, obj);
+        } else {
+          obj.claimedBy = d.by || null;
+          this.soundFX.playMiss();
+          this.context.addFloatingText("🔒 Ocupado", obj.centerX, obj.y - 8, "#fca5a5");
+        }
+        break;
+      }
+      case "release": {
+        if (!this.isHost) return;
+        const obj = this.objects[Number(d.i)];
+        if (obj && obj.claimedBy === from) {
+          obj.claimedBy = null;
+          this.stateDirty = true;
+        }
+        break;
+      }
+      case "fix": {
+        if (!this.isHost) return;
+        this.hostApplyFix(Number(d.i), from, !!d.s);
+        break;
+      }
+      case "fixed": {
+        this.onFixedBroadcast(Number(d.i), d.by, !!d.s);
+        break;
+      }
+      case "st": {
+        if (!this.isHost) this.applySnapshot(d);
+        break;
+      }
+      case "end": {
+        if (!this.isHost) this.finishLevel(!!d.won, d.tr);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  broadcastState() {
+    if (!this.session || !this.session.online || !this.isHost) return;
+    this.session.sendGame(
+      {
+        k: "st",
+        t: Math.round(this.timeRemaining * 10) / 10,
+        o: this.objects.map((o) => [
+          o.type,
+          o.col,
+          o.row,
+          o.state === "fixed" ? 1 : 0,
+          o.claimedBy || null,
+        ]),
+        e: [...this.triggeredEvents],
+        b: this.isBlackout ? 1 : 0,
+      },
+      "all"
+    );
+    this.stateDirty = false;
+  }
+
+  applySnapshot(st) {
+    if (Number.isFinite(st.t)) this.timeRemaining = st.t;
+    const now = performance.now();
+    const tileSize = this.config.tileSize;
+
+    if (Array.isArray(st.o)) {
+      for (let i = 0; i < st.o.length; i++) {
+        const [type, col, row, fixedFlag, claimedBy] = st.o[i];
+        const nextState = fixedFlag ? "fixed" : "broken";
+        let obj = this.objects[i];
+        if (!obj) {
+          obj = new ChurchObject(type, col, row, nextState, tileSize, this.config.objects[type]);
+          this.objects.push(obj);
+        } else {
+          const lockUntil = this.pendingFix.get(i);
+          if (lockUntil && now < lockUntil && !fixedFlag) {
+            // Ignoramos temporalmente un snapshot viejo que aún no procesó nuestro fix
+            continue;
+          }
+          if (fixedFlag) this.pendingFix.delete(i);
+          obj.state = nextState;
+        }
+        obj.claimedBy = nextState === "fixed" ? null : claimedBy || null;
+      }
+    }
+
+    this.isBlackout = !!st.b;
+
+    if (Array.isArray(st.e)) {
+      for (const idx of st.e) {
+        if (!this.triggeredEvents.has(idx)) {
+          this.triggeredEvents.add(idx);
+          const ev = this.level.chaosEvents[idx];
+          if (ev) this.chaosFeedback(ev);
+        }
+      }
+    }
+  }
+
+  // ===================== BUCLE PRINCIPAL =====================
   update(dt) {
     this.time += dt;
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
@@ -661,32 +1067,61 @@ export class GameEngine {
     if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 0.6);
     if (this.blackoutFlicker > 0) this.blackoutFlicker = Math.max(0, this.blackoutFlicker - dt);
 
+    if (this.pendingClaimTimer > 0) {
+      this.pendingClaimTimer -= dt;
+      if (this.pendingClaimTimer <= 0) this.pendingClaimIdx = null;
+    }
+
     const targetAlpha = this.isBlackout ? 0.86 : 0;
     this.blackoutAlpha += (targetAlpha - this.blackoutAlpha) * Math.min(1, dt * (this.isBlackout ? 8 : 3));
     if (Math.abs(this.blackoutAlpha - targetAlpha) < 0.005) this.blackoutAlpha = targetAlpha;
 
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
-      if (this.bannerTimer <= 0) {
-        this.ui.hideEventBanner();
+      if (this.bannerTimer <= 0) this.ui.hideEventBanner();
+    }
+
+    if (this.isHost) {
+      for (let i = 0; i < this.level.chaosEvents.length; i++) {
+        const ev = this.level.chaosEvents[i];
+        if (!this.triggeredEvents.has(i) && this.timeRemaining <= ev.triggerAtRemaining) {
+          this.triggeredEvents.add(i);
+          this.triggerChaosEvent(ev);
+          this.stateDirty = true;
+        }
       }
     }
 
-    for (let i = 0; i < this.level.chaosEvents.length; i++) {
-      const ev = this.level.chaosEvents[i];
-      if (!this.triggeredEvents.has(i) && this.timeRemaining <= ev.triggerAtRemaining) {
-        this.triggeredEvents.add(i);
-        this.triggerChaosEvent(ev);
+    for (const obj of this.objects) obj.update(dt);
+
+    const snap = this.input.snapshot();
+
+    if (this.localPlayer) {
+      this.localPlayer.updateLocal(dt, snap, this.context);
+    }
+    for (const p of this.players) {
+      if (!p.isLocal) p.updateRemote(dt);
+    }
+
+    // Minijuego activo o apertura con Acción
+    if (this.minigames && this.minigames.isOpen) {
+      const activeObj = this.activeObjectIdx != null ? this.objects[this.activeObjectIdx] : null;
+      const valid =
+        activeObj &&
+        (activeObj.type === "mesa_mate" ||
+          (activeObj.state === "broken" && (!activeObj.claimedBy || activeObj.claimedBy === this.selfId)));
+      if (!valid) {
+        this.minigames.close(true);
+        if (this.localPlayer) {
+          this.localPlayer.busy = false;
+          this.localPlayer.workProgress = 0;
+        }
+        this.activeObjectIdx = null;
+      } else {
+        this.minigames.update(dt, snap);
       }
-    }
-
-    for (const obj of this.objects) {
-      obj.update(dt);
-    }
-
-    for (const player of this.players) {
-      const controls = this.input.getPlayerControls(player.playerIndex, this.isTwoPlayer);
-      player.update(dt, controls, this.context);
+    } else if (snap.actionP && this.localPlayer && this.localPlayer.nearbyTarget) {
+      this.requestInteract(this.localPlayer.nearbyTarget);
     }
 
     for (const p of this.particles) p.update(dt);
@@ -695,18 +1130,41 @@ export class GameEngine {
     for (const ft of this.floatingTexts) ft.update(dt);
     this.floatingTexts = this.floatingTexts.filter((ft) => !ft.done);
 
+    // Envío de estado por red
+    if (this.session && this.session.online && this.localPlayer) {
+      this.posSendTimer += dt;
+      const changedState =
+        this.localPlayer.busy !== this.lastSentBusy ||
+        this.localPlayer.currentAnim !== this.lastSentAnim;
+      if (this.posSendTimer >= 1 / 12 || changedState) {
+        this.posSendTimer = 0;
+        this.lastSentBusy = this.localPlayer.busy;
+        this.lastSentAnim = this.localPlayer.currentAnim;
+        this.session.sendGame(this.localPlayer.netState(), "all");
+      }
+
+      if (this.isHost) {
+        this.stateSendTimer += dt;
+        if (this.stateDirty || this.stateSendTimer >= 0.2) {
+          this.stateSendTimer = 0;
+          this.broadcastState();
+        }
+      }
+    }
+
     this.updateHUD();
     this.updateActionHint();
 
-    const tasks = this.objects.filter((o) => o.type !== "mesa_mate");
-    const completed = tasks.filter((o) => o.state === "fixed").length;
-    if (completed === tasks.length) {
-      this.finishLevel(true);
-      return;
-    }
-
-    if (this.timeRemaining <= 0) {
-      this.finishLevel(false);
+    if (this.isHost) {
+      const tasks = this.objects.filter((o) => o.type !== "mesa_mate");
+      const completed = tasks.filter((o) => o.state === "fixed").length;
+      if (completed === tasks.length) {
+        this.finishLevel(true);
+        return;
+      }
+      if (this.timeRemaining <= 0) {
+        this.finishLevel(false);
+      }
     }
   }
 
@@ -714,7 +1172,6 @@ export class GameEngine {
     const tileSize = this.config.tileSize;
 
     if (ev.type === "gotera") {
-      // Evitar apilar dos charcos en la misma baldosa
       const exists = this.objects.some(
         (o) => o.type === "mancha" && o.col === ev.col && o.row === ev.row && o.state === "broken"
       );
@@ -722,17 +1179,28 @@ export class GameEngine {
         const puddle = new ChurchObject("mancha", ev.col, ev.row, "broken", tileSize, this.config.objects.mancha);
         this.objects.push(puddle);
       }
-      this.context.spawnFX("dust", ev.col * tileSize + 32, ev.row * tileSize + 32);
-      this.shake(6, 0.3);
     } else if (ev.type === "corte_luz") {
       const panels = this.objects.filter((o) => o.type === "panel_electrico");
-      if (panels.length === 0) return; // sin tablero no hay forma de restaurar la luz
+      if (panels.length === 0) return;
       const panel = panels.find((o) => o.state === "fixed") || panels[0];
       panel.state = "broken";
       panel.repairProgress = 0;
+      panel.claimedBy = null;
       this.isBlackout = true;
+    }
+
+    this.chaosFeedback(ev);
+  }
+
+  chaosFeedback(ev) {
+    const tileSize = this.config.tileSize;
+    if (ev.type === "gotera") {
+      this.context.spawnFX("dust", ev.col * tileSize + 32, ev.row * tileSize + 32);
+      this.shake(6, 0.3);
+    } else if (ev.type === "corte_luz") {
       this.blackoutFlicker = 0.6;
-      this.context.spawnFX("spark", panel.centerX, panel.centerY);
+      const panel = this.objects.find((o) => o.type === "panel_electrico" && o.state === "broken");
+      if (panel) this.context.spawnFX("spark", panel.centerX, panel.centerY);
       this.shake(9, 0.4);
     }
 
@@ -745,44 +1213,51 @@ export class GameEngine {
   updateHUD() {
     const tasks = this.objects.filter((o) => o.type !== "mesa_mate");
     const completed = tasks.filter((o) => o.state === "fixed").length;
-    const anyBuff = this.players.some((p) => p.mateBuffTimer > 0);
+    const hasBuff = !!(this.localPlayer && this.localPlayer.mateBuffTimer > 0);
     this.ui.updateHUD({
       timeRemaining: this.timeRemaining,
       completed,
       total: tasks.length,
-      hasMateBuff: anyBuff,
+      hasMateBuff: hasBuff,
     });
   }
 
-  /** Activa el botón táctil cuando J1 tiene algo en rango (solo toca el DOM si cambia). */
   updateActionHint() {
     if (!this.ui.setActionHint) return;
-    const p1 = this.players[0];
-    const target = p1 ? p1.nearbyTarget : null;
-    const verb = target ? target.meta.verb : "";
-    const key = target ? `1|${verb}` : "0|";
+    const p = this.localPlayer;
+    const busy = !!(p && p.busy);
+    const target = p && !busy ? p.nearbyTarget : null;
+    const blocked = !!(target && target.claimedBy && target.claimedBy !== this.selfId);
+    const ready = !!target && !blocked;
+    const verb = ready ? target.meta.verb : "";
+    const key = `${ready ? 1 : 0}|${verb}`;
     if (key !== this.lastActionHint) {
       this.lastActionHint = key;
-      this.ui.setActionHint({ ready: !!target, verb });
+      this.ui.setActionHint({ ready, verb });
     }
   }
 
-  getKeyLabel(player) {
-    if (player.playerIndex === 1 && this.input.lastInputType === "touch") return "🛠️";
-    if (!this.isTwoPlayer) return "[ESPACIO]";
-    return player.playerIndex === 1 ? "[ESPACIO]" : "[ENTER]";
+  getKeyLabel() {
+    return this.input.lastInputType === "touch" ? "🛠️" : "[ESPACIO]";
   }
 
-  finishLevel(won) {
+  finishLevel(won, hostTimeRemaining = null) {
+    if (!this.running) return;
+    const tr = hostTimeRemaining != null ? hostTimeRemaining : this.timeRemaining;
+    if (this.isHost && this.session && this.session.online) {
+      this.session.sendGame({ k: "end", won: !!won, tr }, "all");
+      this.session.endGame();
+    }
     this.stop();
+
     if (won) {
       this.soundFX.playVictory();
-      const stars = getStarRating(this.level, this.timeRemaining);
+      const stars = getStarRating(this.level, tr, this.timeLimit);
       this.ui.showResultModal({
         won: true,
         stars,
-        timeRemaining: Math.ceil(this.timeRemaining),
-        timeUsed: this.level.timeLimit - this.timeRemaining,
+        timeRemaining: Math.ceil(tr),
+        timeUsed: Math.max(0, this.timeLimit - tr),
       });
     } else {
       this.soundFX.playBell();
@@ -791,7 +1266,7 @@ export class GameEngine {
         won: false,
         stars: 0,
         timeRemaining: 0,
-        timeUsed: this.level.timeLimit,
+        timeUsed: this.timeLimit,
       });
     }
   }
@@ -816,19 +1291,25 @@ export class GameEngine {
 
     // 2. Manchas en el piso (debajo de jugadores)
     for (const obj of this.objects) {
-      if (obj.type === "mancha") obj.draw(ctx, this.sheet);
+      if (obj.type === "mancha") {
+        const cColor = obj.claimedBy ? this.playersById.get(obj.claimedBy)?.color : null;
+        obj.draw(ctx, this.sheet, cColor);
+      }
     }
 
     // 3. Objetos sólidos y jugadores ordenados por eje Y
     const renderables = [];
     for (const obj of this.objects) {
-      if (obj.type !== "mancha") renderables.push({ sortY: obj.y + 44, ent: obj });
+      if (obj.type !== "mancha") {
+        const cColor = obj.claimedBy ? this.playersById.get(obj.claimedBy)?.color : null;
+        renderables.push({ sortY: obj.y + 44, draw: () => obj.draw(ctx, this.sheet, cColor) });
+      }
     }
     for (const p of this.players) {
-      renderables.push({ sortY: p.y + 56, ent: p });
+      renderables.push({ sortY: p.y + 56, draw: () => p.draw(ctx, this.sheet) });
     }
     renderables.sort((a, b) => a.sortY - b.sortY);
-    for (const item of renderables) item.ent.draw(ctx, this.sheet);
+    for (const item of renderables) item.draw();
     ctx.restore();
 
     // ---- 4. APAGÓN (canvas auxiliar reutilizado, sin allocations por frame) ----
@@ -855,25 +1336,25 @@ export class GameEngine {
     ctx.save();
     ctx.translate(ox, oy);
 
-    // 5. Resaltado + tooltip del objeto interactuable más cercano
-    const highlighted = new Map();
-    for (const p of this.players) {
-      const t = p.nearbyTarget;
-      if (!t || !t.isInteractable) continue;
-      if (!highlighted.has(t)) highlighted.set(t, []);
-      highlighted.get(t).push(p);
-    }
-    for (const [obj, ps] of highlighted) {
-      const color = ps.length === 1 && ps[0].playerIndex === 2 ? "#fde047" : "#facc15";
-      obj.drawHighlight(ctx, this.time, color);
-    }
-    for (const [obj, ps] of highlighted) {
-      // No tapar la barra de progreso mientras alguien ya está trabajando en el objeto
-      const idle = ps.filter((p) => p.activeTarget !== obj);
-      if (idle.length === 0) continue;
-      const label = [...new Set(idle.map((p) => this.getKeyLabel(p)))].join("/");
-      const keyColor = idle.length === 1 && idle[0].playerIndex === 2 ? "#fde047" : "#7dd3fc";
-      obj.drawTooltip(ctx, label, W, this.isTwoPlayer ? keyColor : "#facc15");
+    // 5. Resaltado + tooltip del objeto interactuable más cercano para el jugador local
+    const lp = this.localPlayer;
+    if (lp && !lp.busy && lp.nearbyTarget && lp.nearbyTarget.isInteractable) {
+      const target = lp.nearbyTarget;
+      if (target.claimedBy && target.claimedBy !== this.selfId) {
+        const claimer = this.playersById.get(target.claimedBy);
+        const cColor = claimer ? claimer.color : "#38bdf8";
+        target.drawHighlight(ctx, this.time, cColor);
+        target.drawTooltip(
+          ctx,
+          "🔒",
+          W,
+          cColor,
+          claimer ? ` ${claimer.customName} trabajando` : " Ocupado"
+        );
+      } else {
+        target.drawHighlight(ctx, this.time, "#facc15");
+        target.drawTooltip(ctx, this.getKeyLabel(), W, lp.color || "#facc15");
+      }
     }
 
     // 6. Partículas y textos flotantes

@@ -16,47 +16,60 @@
 <body>
   <div id="app">
     <div id="cors-warning" class="hidden">
-      <strong>⚠️ Abriste el archivo directo sin servidor local (o faltan los assets).</strong>
-      <p>Ejecutá <code>python python/generate_sprites.py</code>, luego <code>python -m http.server 8000</code> y entrá a <code>http://localhost:8000</code>.</p>
+      <strong>⚠️ Abriste el archivo directo sin servidor (o faltan los assets).</strong>
+      <p>Ejecutá <code>node server/server.js</code> (o <code>npm start</code>) y entrá a <code>http://localhost:8000</code>.</p>
     </div>
 
     <!-- PANTALLA 1: MENÚ PRINCIPAL -->
     <section id="screen-menu" class="screen active">
       <div class="menu-card">
-        <div class="badge-top">EDICIÓN EQUIPO DE SERVICIO</div>
+        <div class="badge-top">EDICIÓN MULTIJUGADOR + MINIJUEGOS</div>
         <h1 class="game-title">BRIGADA<br /><span>DE SERVICIO</span></h1>
         <p class="game-subtitle">
-          Faltan pocos minutos para que empiece la reunión y la iglesia es un caos.
-          ¡Elegí tu personaje, agarrá las herramientas y dejá todo impecable antes de que suene la campana!
+          Faltan pocos minutos para la reunión y la iglesia es un caos.
+          ¡Invitá a tu equipo por sala, manejá tu propio servidor y completá los minijuegos antes de la campana!
         </p>
+
+        <div id="invite-banner" class="invite-banner hidden" role="region" aria-label="Invitación a sala">
+          <div>
+            <strong>🎟️ ¡Te invitaron a la sala <span id="invite-banner-code">ABCD</span>!</strong>
+            <small>Escribí tu nombre y unite con un toque</small>
+          </div>
+          <button id="btn-join-invite" type="button" class="btn-primary btn-compact">UNIRME YA →</button>
+        </div>
+
+        <div class="player-setup">
+          <label for="player-name" class="player-name-label">Tu nombre en la brigada:</label>
+          <input id="player-name" type="text" maxlength="14" class="player-name-input" placeholder="Ej: Lucas" autocomplete="nickname" />
+        </div>
 
         <div class="rules-grid">
           <div class="rule-pill">
             <span class="rule-icon">🕹️</span>
             <div>
-              <strong>Moverse</strong>
+              <strong>1 personaje por jugador</strong>
               <small>WASD / Flechas / D-Pad</small>
             </div>
           </div>
           <div class="rule-pill">
             <span class="rule-icon">🛠️</span>
             <div>
-              <strong>Reparar</strong>
-              <small>Mantener ESPACIO / E / botón 🛠️</small>
+              <strong>Minijuegos de Servicio</strong>
+              <small>ESPACIO / E / 🛠️ cerca del objeto</small>
             </div>
           </div>
           <div class="rule-pill">
             <span class="rule-icon">⚡</span>
             <div>
               <strong>Especialidad</strong>
-              <small>+40% más rápido en tu área</small>
+              <small>Minijuegos más fáciles en tu área</small>
             </div>
           </div>
           <div class="rule-pill">
-            <span class="rule-icon">🧉</span>
+            <span class="rule-icon">🌐</span>
             <div>
-              <strong>Mesa de Mate</strong>
-              <small>Boost de velocidad x1.5</small>
+              <strong>Salas Online + 🧉 Mate</strong>
+              <small>Hasta 6 amigos por link de invitación</small>
             </div>
           </div>
         </div>
@@ -71,30 +84,52 @@
           <select id="start-level-select" class="visually-hidden" tabindex="-1" aria-hidden="true"></select>
         </div>
 
-        <button id="btn-to-select" class="btn-primary">ARMAR EQUIPO →</button>
+        <div class="menu-actions">
+          <button id="btn-solo" type="button" class="btn-ghost btn-solo">JUGAR SOLO (1P) →</button>
+          <button id="btn-create-room" type="button" class="btn-primary">CREAR SALA ONLINE 🌐</button>
+          <div class="join-row">
+            <input id="join-code" type="text" maxlength="4" class="join-code-input" placeholder="CÓDIGO" aria-label="Código de sala de 4 letras" autocapitalize="characters" />
+            <button id="btn-join-room" type="button" class="btn-ghost">UNIRSE A SALA</button>
+          </div>
+          <p id="net-status" class="net-status hidden" role="status"></p>
+        </div>
       </div>
     </section>
 
-    <!-- PANTALLA 2: SELECTOR DE PERSONAJES -->
+    <!-- PANTALLA 2: LOBBY DE SALA / SELECCIÓN DE PERSONAJE ÚNICO -->
     <section id="screen-select" class="screen">
       <div class="select-container">
         <header class="select-header">
-          <button id="btn-back-home" class="btn-ghost">← Volver</button>
+          <button id="btn-back-home" type="button" class="btn-ghost">← Salir</button>
           <div class="select-title">
-            <h2>ELEGÍ TU SERVIDOR</h2>
-            <p>Podés editar el nombre con el de tus amigos del grupo</p>
-          </div>
-          <div class="mode-toggle" role="group" aria-label="Modo de juego">
-            <button id="btn-mode-1p" class="mode-btn active" aria-pressed="true">1 Jugador</button>
-            <button id="btn-mode-2p" class="mode-btn" aria-pressed="false">2 Jugadores (PC)</button>
+            <h2 id="select-heading">ELEGÍ TU PERSONAJE</h2>
+            <p id="select-subtitle">Cada jugador controla un único personaje durante toda la partida</p>
           </div>
         </header>
 
-        <div id="coop-hint" class="coop-hint hidden">
-          <span><strong>J1 (Azul):</strong> WASD + Espacio</span>
-          <span class="sep">|</span>
-          <span><strong>J2 (Dorado):</strong> Flechas + Enter</span>
-        </div>
+        <section id="room-panel" class="room-panel hidden" aria-label="Datos de la sala">
+          <div class="room-top">
+            <div class="room-code-box">
+              <span class="room-code-label">CÓDIGO DE SALA</span>
+              <strong id="room-code" class="room-code">----</strong>
+            </div>
+            <div class="room-share-actions">
+              <button id="btn-copy-invite" type="button" class="btn-ghost">📋 Copiar link de invitación</button>
+              <button id="btn-share-invite" type="button" class="btn-ghost">📲 Compartir</button>
+            </div>
+          </div>
+
+          <div class="room-roster">
+            <div class="room-roster-head">
+              <span>Equipo conectado (<span id="lobby-count">1 / 6</span>)</span>
+              <div id="lobby-level-row" class="lobby-level-row hidden">
+                <label for="lobby-level-select">Iglesia:</label>
+                <select id="lobby-level-select" class="lobby-level-select"></select>
+              </div>
+            </div>
+            <div id="lobby-players" class="lobby-players"></div>
+          </div>
+        </section>
 
         <div id="character-grid" class="character-grid" data-count="3">
           <!-- Renderizado dinámicamente desde sprites_config.json (1 a 6 personajes) -->
@@ -102,7 +137,7 @@
 
         <footer class="select-footer">
           <div id="selected-summary" class="selected-summary"></div>
-          <button id="btn-start-game" class="btn-primary">¡EMPEZAR A SERVIR! 🔔</button>
+          <button id="btn-start-game" type="button" class="btn-primary">¡EMPEZAR A SERVIR! 🔔</button>
         </footer>
       </div>
     </section>
@@ -111,7 +146,8 @@
     <section id="screen-game" class="screen">
       <header class="hud-bar">
         <div class="hud-group hud-left">
-          <button id="btn-back-menu" class="hud-icon-btn" title="Volver al menú" aria-label="Volver al menú">🏠</button>
+          <button id="btn-back-menu" type="button" class="hud-icon-btn" title="Salir de la partida" aria-label="Salir de la partida">🏠</button>
+          <div id="hud-room" class="hud-room hidden">SALA ----</div>
           <div class="hud-level">
             <span id="hud-level-tag">IGLESIA 1/4</span>
             <strong id="hud-level-name">Capilla San José</strong>
@@ -133,8 +169,8 @@
         <div class="hud-group hud-right">
           <div id="hud-buff" class="hud-buff hidden">🧉 Mate +50%</div>
           <div id="hud-timer" class="hud-timer" role="timer" aria-live="off">01:50</div>
-          <button id="btn-toggle-touch" class="hud-icon-btn" title="Mostrar/ocultar controles táctiles" aria-label="Mostrar u ocultar controles táctiles">🎮</button>
-          <button id="btn-mute" class="hud-icon-btn" title="Silenciar/Activar audio" aria-label="Silenciar o activar audio" aria-pressed="false">🔊</button>
+          <button id="btn-toggle-touch" type="button" class="hud-icon-btn" title="Mostrar/ocultar controles táctiles" aria-label="Mostrar u ocultar controles táctiles">🎮</button>
+          <button id="btn-mute" type="button" class="hud-icon-btn" title="Silenciar/Activar audio" aria-label="Silenciar o activar audio" aria-pressed="false">🔊</button>
         </div>
       </header>
 
@@ -147,17 +183,33 @@
       <!-- CONTROLES TÁCTILES PARA CELULAR -->
       <div id="mobile-controls" class="mobile-controls">
         <div class="dpad" id="virtual-dpad" aria-label="Pad direccional">
-          <button class="dpad-btn up" data-dir="up" aria-label="Arriba" tabindex="-1">▲</button>
-          <button class="dpad-btn left" data-dir="left" aria-label="Izquierda" tabindex="-1">◀</button>
+          <button type="button" class="dpad-btn up" data-dir="up" aria-label="Arriba" tabindex="-1">▲</button>
+          <button type="button" class="dpad-btn left" data-dir="left" aria-label="Izquierda" tabindex="-1">◀</button>
           <div class="dpad-center"></div>
-          <button class="dpad-btn right" data-dir="right" aria-label="Derecha" tabindex="-1">▶</button>
-          <button class="dpad-btn down" data-dir="down" aria-label="Abajo" tabindex="-1">▼</button>
+          <button type="button" class="dpad-btn right" data-dir="right" aria-label="Derecha" tabindex="-1">▶</button>
+          <button type="button" class="dpad-btn down" data-dir="down" aria-label="Abajo" tabindex="-1">▼</button>
         </div>
 
-        <button id="btn-mobile-action" class="action-btn" aria-label="Acción" tabindex="-1">
+        <button id="btn-mobile-action" type="button" class="action-btn" aria-label="Acción" tabindex="-1">
           <span>🛠️</span>
           <small id="action-label">REPARAR</small>
         </button>
+      </div>
+
+      <!-- OVERLAY DE MINIJUEGO ACTIVO -->
+      <div id="minigame-overlay" class="mg-overlay hidden">
+        <div id="mg-panel" class="mg-panel" role="dialog" aria-modal="true" aria-labelledby="mg-title">
+          <div class="mg-head">
+            <span id="mg-badge" class="mg-badge">🛠️ Servicio</span>
+            <button id="mg-cancel" type="button" class="mg-close" title="Cancelar (ESC)" aria-label="Cancelar minijuego">✕</button>
+          </div>
+          <h3 id="mg-title" class="mg-title">¡Manos a la obra!</h3>
+          <p id="mg-hint" class="mg-hint">Completá la tarea</p>
+          <div id="mg-stage" class="mg-stage"></div>
+          <div class="mg-progress-track">
+            <div id="mg-progress-fill" class="mg-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
       </div>
 
       <!-- MODAL DE RESULTADO DE NIVEL -->
@@ -168,14 +220,19 @@
           <div id="result-stars" class="result-stars">⭐⭐⭐</div>
           <p id="result-desc">Terminaste todas las tareas a tiempo.</p>
           <p id="result-record" class="result-record hidden"></p>
+          <p id="result-wait" class="result-wait hidden">Esperando a que el anfitrión elija cómo seguir…</p>
           <div class="modal-actions">
-            <button id="btn-retry-level" class="btn-ghost">Reintentar</button>
-            <button id="btn-next-level" class="btn-primary">Siguiente Iglesia →</button>
+            <button id="btn-retry-level" type="button" class="btn-ghost">Reintentar</button>
+            <button id="btn-next-level" type="button" class="btn-primary">Siguiente Iglesia →</button>
+            <button id="btn-modal-lobby" type="button" class="btn-ghost">Sala / Personaje</button>
+            <button id="btn-modal-menu" type="button" class="btn-ghost">Menú</button>
           </div>
         </div>
       </div>
     </section>
   </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script type="module" src="./js/main.js"></script>
 </body>

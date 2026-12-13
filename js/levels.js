@@ -14,6 +14,15 @@ export const TILE_CODES = {
 
 export const SOLID_TILES = new Set(["W", "V", "A", "D"]);
 
+const DEFAULT_SPAWNS = [
+  { col: 6, row: 9 },
+  { col: 8, row: 9 },
+  { col: 5, row: 9 },
+  { col: 9, row: 9 },
+  { col: 4, row: 9 },
+  { col: 10, row: 9 },
+];
+
 // starRatios: fracción del tiempo total que debe SOBRAR para obtener 3 o 2 estrellas.
 // Terminar a tiempo siempre otorga como mínimo 1 estrella.
 export const LEVELS = [
@@ -37,10 +46,7 @@ export const LEVELS = [
       "W......R......W",
       "WWWWWWWDWWWWWWW",
     ],
-    spawns: [
-      { col: 6, row: 9 },
-      { col: 8, row: 9 },
-    ],
+    spawns: [...DEFAULT_SPAWNS],
     objects: [
       { type: "banco", col: 3, row: 3, state: "broken" },
       { type: "banco", col: 11, row: 5, state: "broken" },
@@ -72,10 +78,7 @@ export const LEVELS = [
       "WTTTTTTRTTTTTTW",
       "WWWWWWWDWWWWWWW",
     ],
-    spawns: [
-      { col: 6, row: 9 },
-      { col: 8, row: 9 },
-    ],
+    spawns: [...DEFAULT_SPAWNS],
     objects: [
       { type: "panel_electrico", col: 1, row: 1, state: "broken" },
       { type: "sonido", col: 13, row: 1, state: "broken" },
@@ -110,10 +113,7 @@ export const LEVELS = [
       "WTTTTTTRTTTTTTW",
       "WWWWWWWDWWWWWWW",
     ],
-    spawns: [
-      { col: 6, row: 9 },
-      { col: 8, row: 9 },
-    ],
+    spawns: [...DEFAULT_SPAWNS],
     objects: [
       { type: "panel_electrico", col: 13, row: 1, state: "broken" },
       { type: "sonido", col: 3, row: 1, state: "broken" },
@@ -151,10 +151,7 @@ export const LEVELS = [
       "WTTTRRRRRRRTTTW",
       "WWWWWWWDWWWWWWW",
     ],
-    spawns: [
-      { col: 6, row: 9 },
-      { col: 8, row: 9 },
-    ],
+    spawns: [...DEFAULT_SPAWNS],
     objects: [
       { type: "panel_electrico", col: 1, row: 1, state: "broken" },
       { type: "panel_electrico", col: 13, row: 1, state: "broken" },
@@ -173,11 +170,19 @@ export const LEVELS = [
 ];
 
 /**
+ * Tiempo límite según cantidad de jugadores (solo da +15% de margen para minijuegos).
+ */
+export function getTimeLimit(level, playerCount = 1) {
+  return playerCount <= 1 ? Math.round(level.timeLimit * 1.15) : level.timeLimit;
+}
+
+/**
  * Calcula las estrellas (1 a 3) de una victoria según el tiempo sobrante.
  */
-export function getStarRating(level, timeRemaining) {
+export function getStarRating(level, timeRemaining, timeLimit = level.timeLimit) {
   const ratios = level.starRatios || { three: 0.45, two: 0.2 };
-  const ratio = level.timeLimit > 0 ? timeRemaining / level.timeLimit : 0;
+  const total = timeLimit > 0 ? timeLimit : level.timeLimit;
+  const ratio = total > 0 ? timeRemaining / total : 0;
   if (ratio >= ratios.three) return 3;
   if (ratio >= ratios.two) return 2;
   return 1;
