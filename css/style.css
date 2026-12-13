@@ -2073,6 +2073,130 @@ button:focus-visible,
   .hud-emote-bar {
     display: none;
   }
+  .mobile-actions-group {
+    gap: 8px;
+  }
+  .dash-btn {
+    width: 60px;
+    height: 60px;
+  }
+}
+
+/* =========================================================
+   ETAPA 5 — COMPA BOTS, SCORE/COMBO HUD Y DASH TÁCTIL
+   ========================================================= */
+.solo-bot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px auto 12px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 214, 110, 0.25);
+  max-width: 480px;
+}
+
+.solo-bot-row label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.hud-score,
+.hud-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.hud-score {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(110, 231, 183, 0.45);
+  color: #a7f3d0;
+}
+
+.hud-combo {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.35), rgba(234, 179, 8, 0.32));
+  border: 1px solid rgba(251, 191, 36, 0.78);
+  color: #fef08a;
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.35);
+  animation: comboPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes comboPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+.mobile-actions-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.dash-btn {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid rgba(125, 211, 252, 0.45);
+  background: rgba(15, 23, 42, 0.72);
+  color: rgba(224, 242, 254, 0.75);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-weight: 800;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  transition: transform 0.1s ease, border-color 0.2s ease, opacity 0.2s ease;
+  opacity: 0.58;
+}
+
+.dash-btn span {
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.dash-btn small {
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+}
+
+.dash-btn.ready {
+  opacity: 0.96;
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.78);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.45);
+}
+
+.dash-btn.pressed {
+  transform: scale(0.92);
+}
+
+@media (max-width: 640px) {
+  .hud-score,
+  .hud-combo {
+    padding: 3px 7px;
+    font-size: 0.75rem;
+  }
+  .dash-btn {
+    width: 64px;
+    height: 64px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

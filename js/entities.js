@@ -350,10 +350,79 @@ export class FloatingText {
   }
 }
 
+export const POWERUP_META = {
+  bizcochos: { icon: "🍪", name: "Bizcochitos", label: "+10s", color: "#fbbf24" },
+  termo: { icon: "🧉", name: "Termo Dorado", label: "Mate x6", color: "#4ade80" },
+  caja: { icon: "🧰", name: "Caja Express", label: "+1 Tarea", color: "#38bdf8" },
+};
+
+export class PowerUp {
+  constructor({ id, kind, col, row, tileSize }) {
+    this.id = id;
+    this.kind = kind;
+    this.col = col;
+    this.row = row;
+    this.tileSize = tileSize;
+    this.x = col * tileSize + tileSize / 2;
+    this.y = row * tileSize + tileSize / 2;
+    this.meta = POWERUP_META[kind] || POWERUP_META.bizcochos;
+    this.ttl = 13;
+    this.animTimer = Math.random() * 3;
+    this.done = false;
+  }
+
+  update(dt) {
+    this.animTimer += dt;
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.done = true;
+  }
+
+  draw(ctx) {
+    if (this.done) return;
+    if (this.ttl < 3 && Math.floor(this.ttl * 8) % 2 === 0) return;
+
+    const bob = Math.sin(this.animTimer * 5) * 4;
+    const pulse = 0.5 + 0.5 * Math.sin(this.animTimer * 6);
+    const py = this.y + bob;
+
+    ctx.save();
+    // Halo en el suelo
+    ctx.globalAlpha = 0.25 + pulse * 0.2;
+    ctx.fillStyle = this.meta.color;
+    ctx.beginPath();
+    ctx.ellipse(this.x, this.y + 16, 18 + pulse * 3, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Medalla
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(this.x, py, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(20, 17, 31, 0.92)";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = this.meta.color;
+    ctx.stroke();
+
+    ctx.font = "18px Nunito, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(this.meta.icon, this.x, py + 1);
+
+    ctx.font = "900 10px Nunito, sans-serif";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#14111f";
+    ctx.strokeText(this.meta.label, this.x, py + 23);
+    ctx.fillStyle = this.meta.color;
+    ctx.fillText(this.meta.label, this.x, py + 23);
+    ctx.restore();
+  }
+}
+
 export class Player {
-  constructor({ id = "local", isLocal = true, playerIndex = 1, name, customName, color, charId, charConfig, x, y, animator }) {
+  constructor({ id = "local", isLocal = true, isBot = false, playerIndex = 1, name, customName, color, charId, charConfig, x, y, animator }) {
     this.id = id;
     this.isLocal = isLocal;
+    this.isBot = !!isBot;
     this.playerIndex = playerIndex;
     this.charId = charId;
     this.customName = name || customName || charConfig.name;
@@ -378,11 +447,51 @@ export class Player {
     this.matesCount = 0;
     this.emoteText = "";
     this.emoteTimer = 0;
+
+    // Sprint / Dash y Piso mojado
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.dashDirX = 0;
+    this.dashDirY = 1;
+    this.lastMoveX = 0;
+    this.lastMoveY = 1;
+    this.dashFxCooldown = 0;
+    this.slipTimer = 0;
+    this.slipVelX = 0;
+    this.slipVelY = 0;
+
+    // Estado de IA para Compa Bot
+    this.botTargetIdx = null;
+    this.botFxCooldown = 0;
+    this.botStuckTimer = 0;
+    this.botBestDist = Infinity;
   }
 
   triggerEmote(text, duration = 2.4) {
     this.emoteText = text;
     this.emoteTimer = duration;
+  }
+
+  tryDash(spawnFX, soundFX, inputDx = 0, inputDy = 0) {
+    if (this.busy || this.dashCooldown > 0 || this.dashTimer > 0) return false;
+    let dx = inputDx !== 0 || inputDy !== 0 ? inputDx : this.lastMoveX;
+    let dy = inputDx !== 0 || inputDy !== 0 ? inputDy : this.lastMoveY;
+    const len = Math.hypot(dx, dy);
+    if (len > 0) {
+      dx /= len;
+      dy /= len;
+    } else {
+      dx = 0;
+      dy = 1;
+    }
+    this.dashDirX = dx;
+    this.dashDirY = dy;
+    this.dashTimer = 0.25;
+    this.dashCooldown = this.mateBuffTimer > 0 ? 1.5 : 2.8;
+    this.dashFxCooldown = 0;
+    if (spawnFX) spawnFX("dust", this.x + 32, this.y + 52);
+    if (soundFX && soundFX.playDash) soundFX.playDash();
+    return true;
   }
 
   getFeetHitbox(nx = this.x, ny = this.y) {
@@ -445,15 +554,17 @@ export class Player {
     return best;
   }
 
-  updateLocal(dt, controls, { map, tileSize, objects }) {
-    if (this.mateBuffTimer > 0) {
-      this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
-    }
-    if (this.emoteTimer > 0) {
-      this.emoteTimer = Math.max(0, this.emoteTimer - dt);
-    }
+  updateLocal(dt, controls, context) {
+    const { map, tileSize, objects, comboLevel = 1, spawnFX, soundFX, addFloatingText } = context;
+
+    if (this.mateBuffTimer > 0) this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
+    if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
+    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
+    if (this.slipTimer > 0) this.slipTimer = Math.max(0, this.slipTimer - dt);
 
     if (this.busy) {
+      this.dashTimer = 0;
       this.currentAnim = "action";
       this.nearbyTarget = this.findNearestInteractable(objects);
       this.animator.setAnimation("action");
@@ -461,7 +572,6 @@ export class Player {
       return;
     }
 
-    const speed = this.baseSpeed * (this.mateBuffTimer > 0 ? 1.5 : 1.0);
     let dx = controls.dx;
     let dy = controls.dy;
     if (dx !== 0 && dy !== 0) {
@@ -470,14 +580,70 @@ export class Player {
       dy *= inv;
     }
 
-    const isMoving = dx !== 0 || dy !== 0;
+    if (dx !== 0 || dy !== 0) {
+      this.lastMoveX = dx;
+      this.lastMoveY = dy;
+    }
+
+    if (controls.dashP) {
+      this.tryDash(spawnFX, soundFX, dx, dy);
+    }
+
+    const comboBoost = 1 + Math.max(0, comboLevel - 1) * 0.06;
+    const speed =
+      this.baseSpeed *
+      (this.mateBuffTimer > 0 ? 1.5 : 1.0) *
+      (this.dashTimer > 0 ? 2.2 : 1.0) *
+      comboBoost;
+
+    let moveX = this.dashTimer > 0 ? this.dashDirX : dx;
+    let moveY = this.dashTimer > 0 ? this.dashDirY : dy;
+
+    // Detectar si pisa una mancha de agua sin limpiar (sin mate)
+    const center = this.getCenter();
+    let onPuddle = false;
+    for (const obj of objects) {
+      if (obj.type === "mancha" && obj.state === "broken") {
+        if (Math.hypot(center.x - obj.centerX, center.y - obj.centerY) < 28) {
+          onPuddle = true;
+          break;
+        }
+      }
+    }
+
+    if (onPuddle && this.mateBuffTimer <= 0 && this.dashTimer <= 0) {
+      if (this.slipTimer <= 0 && (moveX !== 0 || moveY !== 0)) {
+        this.slipTimer = 3.5;
+        if (addFloatingText) addFloatingText("💦 ¡Piso mojado!", this.x + 32, this.y - 6, "#7dd3fc");
+        if (soundFX && soundFX.playTick) soundFX.playTick();
+      }
+      if (moveX !== 0 || moveY !== 0) {
+        this.slipVelX = moveX * speed * 0.65;
+        this.slipVelY = moveY * speed * 0.65;
+      }
+    } else {
+      this.slipVelX *= Math.max(0, 1 - dt * 8);
+      this.slipVelY *= Math.max(0, 1 - dt * 8);
+    }
+
+    const vx = moveX * speed + this.slipVelX * 0.35;
+    const vy = moveY * speed + this.slipVelY * 0.35;
+    const isMoving = Math.abs(vx) > 4 || Math.abs(vy) > 4;
+
+    if (this.dashTimer > 0) {
+      this.dashFxCooldown -= dt;
+      if (this.dashFxCooldown <= 0 && spawnFX) {
+        this.dashFxCooldown = 0.09;
+        spawnFX("dust", this.x + 32, this.y + 52);
+      }
+    }
 
     if (isMoving) {
-      const tryX = this.x + dx * speed * dt;
+      const tryX = this.x + vx * dt;
       if (!this.collidesAt(tryX, this.y, map, tileSize, objects)) {
         this.x = tryX;
       }
-      const tryY = this.y + dy * speed * dt;
+      const tryY = this.y + vy * dt;
       if (!this.collidesAt(this.x, tryY, map, tileSize, objects)) {
         this.y = tryY;
       }
@@ -485,11 +651,11 @@ export class Player {
 
     this.nearbyTarget = this.findNearestInteractable(objects);
 
-    if (isMoving) {
-      if (Math.abs(dx) > Math.abs(dy)) {
+    if (moveX !== 0 || moveY !== 0) {
+      if (Math.abs(moveX) > Math.abs(moveY)) {
         this.currentAnim = "walk_side";
-        this.flipX = dx < 0;
-      } else if (dy < 0) {
+        this.flipX = moveX < 0;
+      } else if (moveY < 0) {
         this.currentAnim = "walk_up";
         this.flipX = false;
       } else {
@@ -498,6 +664,140 @@ export class Player {
       }
     } else {
       this.currentAnim = "idle";
+    }
+
+    this.animator.setAnimation(this.currentAnim);
+    this.animator.update(dt);
+  }
+
+  /** IA aliada para acompañar al jugador en Modo Solitario. */
+  updateBot(dt, context) {
+    const { map, tileSize, objects, spawnFX, humanTarget, onBotFix } = context;
+
+    if (this.mateBuffTimer > 0) this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
+    if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
+
+    if (this.busy) {
+      const obj = this.botTargetIdx != null ? objects[this.botTargetIdx] : null;
+      if (!obj || obj.state !== "broken" || (obj.claimedBy && obj.claimedBy !== this.id)) {
+        this.busy = false;
+        this.workProgress = 0;
+        this.botTargetIdx = null;
+        this.currentAnim = "idle";
+      } else {
+        this.currentAnim = "action";
+        const isSpec = this.specialty === obj.type;
+        const duration = isSpec ? 2.8 : 4.2;
+        this.workProgress = Math.min(1, this.workProgress + dt / duration);
+        this.botFxCooldown -= dt;
+        if (this.botFxCooldown <= 0 && spawnFX) {
+          this.botFxCooldown = 0.5;
+          spawnFX(obj.meta.fx, obj.centerX, obj.y + 28);
+        }
+        if (this.workProgress >= 1) {
+          const doneIdx = this.botTargetIdx;
+          this.busy = false;
+          this.workProgress = 0;
+          this.botTargetIdx = null;
+          if (onBotFix) onBotFix(doneIdx, this);
+        }
+      }
+      this.animator.setAnimation(this.busy ? "action" : this.currentAnim);
+      this.animator.update(dt);
+      return;
+    }
+
+    // Buscar mejor tarea pendiente no reclamada por otro
+    const center = this.getCenter();
+    let bestIdx = -1;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < objects.length; i++) {
+      const obj = objects[i];
+      if (obj.type === "mesa_mate" || obj.state !== "broken" || obj.claimedBy) continue;
+      if (humanTarget === obj && objects.some((o) => o.type !== "mesa_mate" && o.state === "broken" && !o.claimedBy && o !== humanTarget)) {
+        continue;
+      }
+      const d = Math.hypot(center.x - obj.centerX, center.y - obj.centerY);
+      const score = obj.type === this.specialty ? d * 0.55 : d;
+      if (score < bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+
+    if (bestIdx < 0) {
+      this.currentAnim = "idle";
+      this.animator.setAnimation("idle");
+      this.animator.update(dt);
+      return;
+    }
+
+    if (this.botTargetIdx !== bestIdx) {
+      this.botTargetIdx = bestIdx;
+      this.botStuckTimer = 0;
+      this.botBestDist = Infinity;
+    }
+
+    const target = objects[bestIdx];
+    const dist = Math.hypot(center.x - target.centerX, center.y - target.centerY);
+
+    if (dist <= INTERACT_RANGE - 6 || (this.botStuckTimer > 2.4 && dist <= 136)) {
+      target.claimedBy = this.id;
+      this.busy = true;
+      this.workProgress = 0;
+      this.botStuckTimer = 0;
+      if (target.type === this.specialty || Math.random() < 0.25) {
+        this.triggerEmote(target.type === this.specialty ? "⚡ ¡Mi área!" : "🛠️ ¡Voy con esto!", 1.8);
+      }
+      this.animator.setAnimation("action");
+      this.animator.update(dt);
+      return;
+    }
+
+    if (dist < this.botBestDist - 6) {
+      this.botBestDist = dist;
+      this.botStuckTimer = 0;
+    } else {
+      this.botStuckTimer += dt;
+    }
+
+    const vx = (target.centerX - center.x) / dist;
+    const vy = (target.centerY - center.y) / dist;
+    const speed = this.baseSpeed * 0.88 * (this.mateBuffTimer > 0 ? 1.4 : 1.0);
+
+    let moved = false;
+    const tryX = this.x + vx * speed * dt;
+    if (!this.collidesAt(tryX, this.y, map, tileSize, objects)) {
+      this.x = tryX;
+      moved = true;
+    }
+    const tryY = this.y + vy * speed * dt;
+    if (!this.collidesAt(this.x, tryY, map, tileSize, objects)) {
+      this.y = tryY;
+      moved = true;
+    }
+
+    // Desatasco lateral si chocó contra un banco o pared
+    if (!moved || this.botStuckTimer > 0.7) {
+      const side = Math.floor(this.botStuckTimer * 1.2) % 2 === 0 ? 1 : -1;
+      const px = -vy * side;
+      const py = vx * side;
+      const tx = this.x + px * speed * dt;
+      if (!this.collidesAt(tx, this.y, map, tileSize, objects)) this.x = tx;
+      const ty = this.y + py * speed * dt;
+      if (!this.collidesAt(this.x, ty, map, tileSize, objects)) this.y = ty;
+    }
+
+    if (Math.abs(vx) > Math.abs(vy)) {
+      this.currentAnim = "walk_side";
+      this.flipX = vx < 0;
+    } else if (vy < 0) {
+      this.currentAnim = "walk_up";
+      this.flipX = false;
+    } else {
+      this.currentAnim = "walk_down";
+      this.flipX = false;
     }
 
     this.animator.setAnimation(this.currentAnim);
@@ -555,6 +855,17 @@ export class Player {
       ctx.ellipse(this.x + 32, this.y + 57, 17, 6.5, 0, 0, Math.PI * 2);
       ctx.strokeStyle = this.color;
       ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (this.dashTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      ctx.ellipse(this.x + 32, this.y + 52, 24, 11, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 3;
       ctx.stroke();
       ctx.restore();
     }

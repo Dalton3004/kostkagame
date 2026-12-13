@@ -233,13 +233,14 @@ function safeWriteKey(key, data) {
   }
 }
 
-/** Devuelve { stars, bestTime } de una iglesia (bestTime en segundos usados, o null). */
+/** Devuelve { stars, bestTime, bestScore } de una iglesia (bestTime en segundos usados, o null). */
 export function getLevelRecord(levelId) {
   const data = safeReadKey(STORAGE_KEY);
   const rec = data[String(levelId)];
   return {
     stars: rec && Number.isFinite(rec.stars) ? rec.stars : 0,
     bestTime: rec && Number.isFinite(rec.bestTime) ? rec.bestTime : null,
+    bestScore: rec && Number.isFinite(rec.bestScore) ? rec.bestScore : 0,
   };
 }
 
@@ -250,25 +251,27 @@ export function getTotalStars() {
 
 /**
  * Guarda el resultado de una victoria conservando el mejor registro.
- * @returns {{ record: {stars:number,bestTime:number}, newBestTime: boolean, newBestStars: boolean }}
  */
-export function saveLevelResult(levelId, stars, timeUsed) {
+export function saveLevelResult(levelId, stars, timeUsed, score = 0) {
   const data = safeReadKey(STORAGE_KEY);
   const key = String(levelId);
-  const prev = data[key] || { stars: 0, bestTime: null };
+  const prev = data[key] || { stars: 0, bestTime: null, bestScore: 0 };
   const roundedTime = Math.max(0, Math.round(timeUsed * 10) / 10);
+  const cleanScore = Math.max(0, Math.round(score));
 
   const newBestStars = stars > (prev.stars || 0);
   const newBestTime = prev.bestTime == null || roundedTime < prev.bestTime;
+  const newBestScore = cleanScore > (prev.bestScore || 0);
 
   const record = {
     stars: Math.max(prev.stars || 0, stars),
     bestTime: newBestTime ? roundedTime : prev.bestTime,
+    bestScore: newBestScore ? cleanScore : (prev.bestScore || 0),
   };
   data[key] = record;
   safeWriteKey(STORAGE_KEY, data);
 
-  return { record, newBestTime, newBestStars };
+  return { record, newBestTime, newBestStars, newBestScore };
 }
 
 const DEFAULT_SETTINGS = {
@@ -312,6 +315,8 @@ function emptyStats() {
     specFixes: 0,
     matesServed: 0,
     blackoutsFixed: 0,
+    bestCombo: 1,
+    bestScore: 0,
     byType: {},
     unlocked: {},
   };
@@ -326,6 +331,8 @@ export function getStats() {
     specFixes: Number.isFinite(raw.specFixes) ? raw.specFixes : base.specFixes,
     matesServed: Number.isFinite(raw.matesServed) ? raw.matesServed : base.matesServed,
     blackoutsFixed: Number.isFinite(raw.blackoutsFixed) ? raw.blackoutsFixed : base.blackoutsFixed,
+    bestCombo: Number.isFinite(raw.bestCombo) ? raw.bestCombo : base.bestCombo,
+    bestScore: Number.isFinite(raw.bestScore) ? raw.bestScore : base.bestScore,
     byType: raw.byType && typeof raw.byType === "object" ? { ...raw.byType } : {},
     unlocked: raw.unlocked && typeof raw.unlocked === "object" ? { ...raw.unlocked } : {},
   };
@@ -338,6 +345,8 @@ export function recordStatEvent({
   wonLevel = false,
   stars = 0,
   totalStars = null,
+  maxCombo = 1,
+  score = 0,
 } = {}) {
   const st = getStats();
   if (type === "mesa_mate") {
@@ -352,6 +361,8 @@ export function recordStatEvent({
   if (wonLevel) {
     st.gamesWon += 1;
   }
+  if (maxCombo > st.bestCombo) st.bestCombo = maxCombo;
+  if (score > st.bestScore) st.bestScore = Math.round(score);
 
   const allStars = totalStars != null ? totalStars : getTotalStars();
   const checks = {

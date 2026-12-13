@@ -155,6 +155,15 @@
           </div>
         </section>
 
+        <div id="solo-bot-row" class="solo-bot-row hidden">
+          <label for="solo-bot-select">🤖 Compas Bot (Modo Solo):</label>
+          <select id="solo-bot-select" class="lobby-level-select" aria-label="Cantidad de compañeros bot en modo solo">
+            <option value="1" selected>🤖 1 Compa Bot</option>
+            <option value="2">🤖🤖 2 Compas Bot</option>
+            <option value="0">🧍 Solo vos</option>
+          </select>
+        </div>
+
         <div id="character-grid" class="character-grid" data-count="3">
           <!-- Renderizado dinámicamente desde sprites_config.json (1 a 6 personajes) -->
         </div>
@@ -192,6 +201,8 @@
         </div>
 
         <div class="hud-group hud-right">
+          <div id="hud-combo" class="hud-combo hidden" aria-live="polite">🔥 x2</div>
+          <div id="hud-score" class="hud-score" title="Puntaje arcade del equipo">0 pts</div>
           <div id="hud-buff" class="hud-buff hidden">🧉 Mate +50%</div>
           <div id="hud-timer" class="hud-timer" role="timer" aria-live="off">01:50</div>
           <button id="btn-pause" type="button" class="hud-icon-btn" title="Pausa y Menú (P / Esc)" aria-label="Pausa y Menú">⏸️</button>
@@ -223,10 +234,16 @@
           <button type="button" class="dpad-btn down" data-dir="down" aria-label="Abajo" tabindex="-1">▼</button>
         </div>
 
+      <div class="mobile-actions-group">
+        <button id="btn-mobile-dash" type="button" class="dash-btn" aria-label="Correr rápido" tabindex="-1">
+          <span>🏃</span>
+          <small>CORRER</small>
+        </button>
         <button id="btn-mobile-action" type="button" class="action-btn" aria-label="Acción" tabindex="-1">
           <span>🛠️</span>
           <small id="action-label">REPARAR</small>
         </button>
+      </div>
       </div>
 
       <!-- MODAL DE RESULTADO DE NIVEL -->

@@ -178,7 +178,8 @@ async function init() {
   const input = new InputHandler();
   input.bindTouchControls(
     document.getElementById("virtual-dpad"),
-    document.getElementById("btn-mobile-action")
+    document.getElementById("btn-mobile-action"),
+    document.getElementById("btn-mobile-dash")
   );
 
   const mgOverlayEl = document.getElementById("minigame-overlay");
@@ -369,7 +370,14 @@ async function init() {
 
       const best = document.createElement("span");
       best.className = "level-best";
-      best.textContent = rec.bestTime != null ? `⏱ ${formatBestTime(rec.bestTime)}` : "Sin jugar";
+      if (rec.bestTime != null) {
+        best.textContent =
+          rec.bestScore > 0
+            ? `⏱ ${formatBestTime(rec.bestTime)} · 🏅 ${rec.bestScore}`
+            : `⏱ ${formatBestTime(rec.bestTime)}`;
+      } else {
+        best.textContent = "Sin jugar";
+      }
 
       card.append(tag, name, stars, best);
       card.addEventListener("click", () => {
@@ -399,6 +407,8 @@ async function init() {
   // ===================== LOBBY Y SELECTOR DE PERSONAJE ÚNICO =====================
   const gridEl = document.getElementById("character-grid");
   const roomPanelEl = document.getElementById("room-panel");
+  const soloBotRowEl = document.getElementById("solo-bot-row");
+  const soloBotSelectEl = document.getElementById("solo-bot-select");
   const roomCodeEl = document.getElementById("room-code");
   const lobbyPlayersEl = document.getElementById("lobby-players");
   const lobbyCountEl = document.getElementById("lobby-count");
@@ -437,6 +447,7 @@ async function init() {
       : `Modo solitario (${DIFFICULTIES[roomDiff]?.label || "Normal"}) — elegí tu servidor para ${LEVELS[currentLevelIdx].name}`;
 
     roomPanelEl.classList.toggle("hidden", !isOnline);
+    if (soloBotRowEl) soloBotRowEl.classList.toggle("hidden", isOnline);
     if (isOnline) {
       roomCodeEl.textContent = room.code;
       lobbyCountEl.textContent = `${room.players.length} / ${MAX_PLAYERS}`;
@@ -647,10 +658,13 @@ async function init() {
   const progressBarEl = document.getElementById("hud-progress-bar");
   const taskChipsEl = document.getElementById("hud-task-chips");
   const buffEl = document.getElementById("hud-buff");
+  const scoreEl = document.getElementById("hud-score");
+  const comboEl = document.getElementById("hud-combo");
   const hudRoomEl = document.getElementById("hud-room");
   const eventBannerEl = document.getElementById("hud-event-banner");
   const modalEl = document.getElementById("modal-result");
   const actionBtnEl = document.getElementById("btn-mobile-action");
+  const dashBtnEl = document.getElementById("btn-mobile-dash");
   const actionLabelEl = document.getElementById("action-label");
   const retryBtn = document.getElementById("btn-retry-level");
   const nextBtn = document.getElementById("btn-next-level");
@@ -659,7 +673,17 @@ async function init() {
   const resultWaitEl = document.getElementById("result-wait");
   const resultMvpEl = document.getElementById("result-mvp");
 
-  const hudCache = { time: "", progress: "", pct: -1, danger: null, buff: null, chipsKey: "" };
+  const hudCache = {
+    time: "",
+    progress: "",
+    pct: -1,
+    danger: null,
+    buff: null,
+    score: -1,
+    combo: -1,
+    dashReady: null,
+    chipsKey: "",
+  };
 
   const uiBridge = {
     isPracticeOpen: () => practiceActive,
@@ -686,7 +710,7 @@ async function init() {
       const { newlyUnlocked } = recordStatEvent({ type, isSpec, restoredLight });
       showUnlockedAchievements(newlyUnlocked);
     },
-    updateHUD({ timeRemaining, completed, total, hasMateBuff, taskBreakdown }) {
+    updateHUD({ timeRemaining, completed, total, hasMateBuff, dashReady, score = 0, combo = 1, taskBreakdown }) {
       const t = formatTime(timeRemaining);
       if (t !== hudCache.time) {
         hudCache.time = t;
@@ -710,6 +734,22 @@ async function init() {
       if (hasMateBuff !== hudCache.buff) {
         hudCache.buff = hasMateBuff;
         buffEl.classList.toggle("hidden", !hasMateBuff);
+      }
+      const sc = Math.max(0, Math.round(score || 0));
+      if (scoreEl && sc !== hudCache.score) {
+        hudCache.score = sc;
+        scoreEl.textContent = `${sc} pts`;
+      }
+      const cb = Math.max(1, Number(combo) || 1);
+      if (comboEl && cb !== hudCache.combo) {
+        hudCache.combo = cb;
+        comboEl.classList.toggle("hidden", cb <= 1);
+        if (cb > 1) comboEl.textContent = `🔥 x${cb}`;
+      }
+      const dr = !!dashReady;
+      if (dashBtnEl && dr !== hudCache.dashReady) {
+        hudCache.dashReady = dr;
+        dashBtnEl.classList.toggle("ready", dr);
       }
       if (Array.isArray(taskBreakdown)) {
         const key = taskBreakdown.map((c) => `${c.type}:${c.remaining}/${c.total}`).join("|");
@@ -747,7 +787,7 @@ async function init() {
     hideEventBanner() {
       eventBannerEl.classList.add("hidden");
     },
-    showResultModal({ won, stars, timeRemaining, timeUsed, rosterStats }) {
+    showResultModal({ won, stars, timeRemaining, timeUsed, score = 0, maxCombo = 1, rosterStats }) {
       const badge = document.getElementById("result-badge");
       const title = document.getElementById("result-title");
       const starsEl = document.getElementById("result-stars");
@@ -759,8 +799,20 @@ async function init() {
       modalPauseEl.classList.add("hidden");
 
       if (won) {
-        const { record, newBestTime, newBestStars } = saveLevelResult(lvl.id, stars, timeUsed);
-        const { newlyUnlocked } = recordStatEvent({ wonLevel: true, stars, totalStars: getTotalStars() });
+        const sc = Math.max(0, Math.round(score || 0));
+        const { record, newBestTime, newBestStars, newBestScore } = saveLevelResult(
+          lvl.id,
+          stars,
+          timeUsed,
+          sc
+        );
+        const { newlyUnlocked } = recordStatEvent({
+          wonLevel: true,
+          stars,
+          totalStars: getTotalStars(),
+          maxCombo,
+          score: sc,
+        });
         showUnlockedAchievements(newlyUnlocked);
         refreshRankChip();
 
@@ -768,24 +820,36 @@ async function init() {
         badge.classList.remove("fail");
         title.textContent = `¡${lvl.name} quedó impecable!`;
         starsEl.textContent = starsText(stars);
-        desc.textContent = `Tiempo: ${formatBestTime(timeUsed)} — sobraron ${timeRemaining} s antes de la campana.`;
+        desc.textContent = `Tiempo: ${formatBestTime(timeUsed)} (sobraron ${timeRemaining} s) · 🏅 ${sc} pts${
+          maxCombo > 1 ? ` · 🔥 Combo máx x${maxCombo}` : ""
+        }`;
         const notes = [];
-        if (newBestStars || newBestTime) notes.push("🏆 ¡Nuevo récord!");
-        notes.push(`Mejor: ${starsText(record.stars)} · ⏱ ${formatBestTime(record.bestTime)}`);
+        if (newBestStars || newBestTime || newBestScore) notes.push("🏆 ¡Nuevo récord!");
+        notes.push(
+          `Mejor: ${starsText(record.stars)} · ⏱ ${formatBestTime(record.bestTime)}${
+            record.bestScore ? ` · 🏅 ${record.bestScore} pts` : ""
+          }`
+        );
         recordEl.textContent = notes.join("  ");
-        recordEl.classList.toggle("new", newBestStars || newBestTime);
+        recordEl.classList.toggle("new", newBestStars || newBestTime || newBestScore);
         recordEl.classList.remove("hidden");
         nextBtn.textContent =
           currentLevelIdx < LEVELS.length - 1 ? "Siguiente Iglesia →" : "¡Completaste Todas! 🎉";
       } else {
+        const sc = Math.max(0, Math.round(score || 0));
         const rec = getLevelRecord(lvl.id);
         badge.textContent = "¡SONÓ LA CAMPANA!";
         badge.classList.add("fail");
         title.textContent = "¡Empezó la reunión y faltaron tareas!";
         starsEl.textContent = "☆☆☆";
-        desc.textContent = "Probá usar la Mesa de Mate y aprovechar las especialidades del equipo.";
+        desc.textContent =
+          sc > 0
+            ? `Puntaje parcial: ${sc} pts — probá usar Mate y encadenar combos rápidos.`
+            : "Probá usar la Mesa de Mate y aprovechar las especialidades del equipo.";
         if (rec.stars) {
-          recordEl.textContent = `Tu mejor marca: ${starsText(rec.stars)} · ⏱ ${formatBestTime(rec.bestTime)}`;
+          recordEl.textContent = `Tu mejor marca: ${starsText(rec.stars)} · ⏱ ${formatBestTime(rec.bestTime)}${
+            rec.bestScore ? ` · 🏅 ${rec.bestScore} pts` : ""
+          }`;
           recordEl.classList.remove("hidden", "new");
         } else {
           recordEl.classList.add("hidden");
@@ -804,8 +868,8 @@ async function init() {
         list.className = "mvp-list";
         sorted.forEach((p, idx) => {
           const row = document.createElement("div");
-          const score = p.fixes * 2 + p.mates;
-          const isMvp = idx === 0 && score > 0 && rosterStats.length > 1;
+          const mvpPts = p.fixes * 2 + p.mates;
+          const isMvp = idx === 0 && mvpPts > 0 && rosterStats.length > 1;
           row.className = "mvp-row" + (isMvp ? " mvp-winner" : "");
 
           const left = document.createElement("span");
@@ -875,6 +939,22 @@ async function init() {
       name: p.name,
       charId: p.charId || charIds[0],
     }));
+
+    if (!session.online && soloBotSelectEl) {
+      const botCount = Math.max(0, Math.min(2, Number(soloBotSelectEl.value) || 0));
+      const used = new Set(roster.map((r) => r.charId));
+      const avail = charIds.filter((cid) => !used.has(cid));
+      for (let i = 0; i < botCount && i < avail.length; i++) {
+        const cid = avail[i];
+        const cConf = config.characters[cid] || {};
+        roster.push({
+          id: `bot_${i + 1}`,
+          name: `🤖 ${cConf.name || `Bot ${i + 1}`}`,
+          charId: cid,
+          isBot: true,
+        });
+      }
+    }
 
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     input.releaseAll();

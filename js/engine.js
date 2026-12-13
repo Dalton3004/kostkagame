@@ -1,5 +1,5 @@
-import { TILE_CODES, DIFFICULTIES, getStarRating, getTimeLimit } from "./levels.js";
-import { ChurchObject, ParticleFX, FloatingText, Player, PLAYER_COLORS } from "./entities.js";
+import { TILE_CODES, SOLID_TILES, DIFFICULTIES, getStarRating, getTimeLimit } from "./levels.js";
+import { ChurchObject, ParticleFX, FloatingText, PowerUp, Player, PLAYER_COLORS } from "./entities.js";
 
 const PREFERS_REDUCED_MOTION =
   typeof window !== "undefined" &&
@@ -225,6 +225,23 @@ export class SoundFX {
     this.tone(1046.5, 0.08, "sine", 0.06, 0.05);
   }
 
+  playDash() {
+    this.tone(320, 0.07, "triangle", 0.07, 0);
+    this.tone(540, 0.08, "sine", 0.06, 0.03);
+  }
+
+  playPowerup() {
+    [587.33, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+      this.tone(f, 0.1, "triangle", 0.08, idx * 0.05);
+    });
+  }
+
+  playCombo(level) {
+    const base = 523.25 * (1 + Math.min(4, level) * 0.15);
+    this.tone(base, 0.08, "triangle", 0.09, 0);
+    this.tone(base * 1.25, 0.11, "triangle", 0.09, 0.05);
+  }
+
   playComplete() {
     this.tone(523.25, 0.1, "triangle", 0.1, 0);
     this.tone(659.25, 0.1, "triangle", 0.1, 0.08);
@@ -339,13 +356,14 @@ export class InputHandler {
     this.touchAction = false;
     if (this.dpadButtons) this.dpadButtons.forEach((b) => b.classList.remove("pressed"));
     if (this.actionBtnEl) this.actionBtnEl.classList.remove("pressed");
+    if (this.dashBtnEl) this.dashBtnEl.classList.remove("pressed");
   }
 
   /**
    * D-Pad de superficie única: permite deslizar el dedo entre direcciones sin levantarlo
    * (incluye diagonales). El botón de acción rastrea su propio pointerId para multitouch.
    */
-  bindTouchControls(dpadEl, actionBtnEl) {
+  bindTouchControls(dpadEl, actionBtnEl, dashBtnEl = null) {
     if (!dpadEl || !actionBtnEl) return;
     this.actionBtnEl = actionBtnEl;
     this.dpadButtons = Array.from(dpadEl.querySelectorAll(".dpad-btn"));
@@ -441,6 +459,26 @@ export class InputHandler {
     actionBtnEl.addEventListener("pointercancel", endAction);
     actionBtnEl.addEventListener("lostpointercapture", endAction);
     actionBtnEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    if (dashBtnEl) {
+      this.dashBtnEl = dashBtnEl;
+      let dashPointer = null;
+      dashBtnEl.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.lastInputType = "touch";
+        dashPointer = e.pointerId;
+        this.justPressed.add("TouchDash");
+        dashBtnEl.classList.add("pressed");
+      });
+      const endDash = (e) => {
+        if (dashPointer !== null && e.pointerId !== dashPointer) return;
+        dashPointer = null;
+        dashBtnEl.classList.remove("pressed");
+      };
+      dashBtnEl.addEventListener("pointerup", endDash);
+      dashBtnEl.addEventListener("pointercancel", endDash);
+      dashBtnEl.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
   }
 
   snapshot() {
@@ -469,6 +507,7 @@ export class InputHandler {
       downP: jp.has("KeyS") || jp.has("ArrowDown") || jp.has("Touch_down"),
       actionP: jp.has("Space") || jp.has("KeyE") || jp.has("Enter") || jp.has("TouchAction"),
       actionR: this.justReleasedAction,
+      dashP: jp.has("ShiftLeft") || jp.has("ShiftRight") || jp.has("KeyK") || jp.has("TouchDash"),
       escP: jp.has("Escape"),
       pauseP: jp.has("KeyP") || jp.has("Escape"),
       emote1P: jp.has("Digit1") || jp.has("Numpad1"),
@@ -552,6 +591,9 @@ export class GameEngine {
     this.isHost = true;
 
     this.objects = [];
+    this.powerups = [];
+    this.nextPowerupTimer = 15;
+    this.nextPowerupId = 1;
     this.particles = [];
     this.floatingTexts = [];
     this.triggeredEvents = new Set();
@@ -559,6 +601,13 @@ export class GameEngine {
     this.isBlackout = false;
     this.blackoutAlpha = 0;
     this.blackoutFlicker = 0;
+
+    // Arcade: puntaje y combo de equipo
+    this.score = 0;
+    this.combo = 1;
+    this.maxCombo = 1;
+    this.comboTimer = 0;
+    this.COMBO_WINDOW = 13;
 
     // Estado de minijuegos y red
     this.activeObjectIdx = null;
@@ -586,6 +635,8 @@ export class GameEngine {
       map: null,
       tileSize: this.config.tileSize,
       objects: null,
+      comboLevel: 1,
+      humanTarget: null,
       soundFX: this.soundFX,
       spawnFX: (fxType, x, y) => {
         if (this.config.fx && this.config.fx[fxType]) {
@@ -594,6 +645,11 @@ export class GameEngine {
       },
       addFloatingText: (text, x, y, color) => {
         this.floatingTexts.push(new FloatingText(text, x, y, color));
+      },
+      onBotFix: (idx, bot) => {
+        const obj = this.objects[idx];
+        const isSpec = !!(obj && bot && bot.specialty === obj.type);
+        this.hostApplyFix(idx, bot.id, isSpec);
       },
     };
   }
@@ -610,12 +666,19 @@ export class GameEngine {
     this.timeLimit = getTimeLimit(level, roster.length, this.difficulty);
     this.timeRemaining = this.timeLimit;
     this.triggeredEvents.clear();
+    this.powerups = [];
+    this.nextPowerupTimer = 14;
+    this.nextPowerupId = 1;
     this.particles = [];
     this.floatingTexts = [];
     this.bannerTimer = 0;
     this.isBlackout = false;
     this.blackoutAlpha = 0;
     this.blackoutFlicker = 0;
+    this.score = 0;
+    this.combo = 1;
+    this.maxCombo = 1;
+    this.comboTimer = 0;
     this.shakeTime = 0;
     this.flashAlpha = 0;
     this.time = 0;
@@ -647,6 +710,7 @@ export class GameEngine {
       const p = new Player({
         id: entry.id,
         isLocal: entry.id === selfId,
+        isBot: !!entry.isBot,
         playerIndex: idx + 1,
         name: entry.name,
         color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
@@ -964,15 +1028,30 @@ export class GameEngine {
 
   playFixEffects(obj, isSpec, who) {
     if (who) who.fixesCount += 1;
+
+    // Combo de equipo y puntaje
+    if (this.comboTimer > 0) {
+      this.combo = Math.min(4, this.combo + 1);
+    } else {
+      this.combo = 1;
+    }
+    this.comboTimer = this.COMBO_WINDOW;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    const pts = (100 + (isSpec ? 50 : 0)) * this.combo;
+    this.score += pts;
+
     obj.triggerFixPulse();
     this.soundFX.playComplete();
+    if (this.combo >= 2) this.soundFX.playCombo(this.combo);
     this.context.spawnFX("star", obj.centerX, obj.y + 24);
+
+    const comboTag = this.combo >= 2 ? ` (x${this.combo})` : "";
     const msg = isSpec
-      ? "⚡ ¡Especialidad!"
+      ? `⚡ ¡Especialidad! +${pts}${comboTag}`
       : who && !who.isLocal
-        ? `✅ ¡${who.customName}!`
-        : "✅ ¡Impecable!";
-    this.context.addFloatingText(msg, obj.centerX, obj.y - 6, "#fde047");
+        ? `✅ ¡${who.customName}! +${pts}${comboTag}`
+        : `✅ +${pts}${comboTag}`;
+    this.context.addFloatingText(msg, obj.centerX, obj.y - 6, this.combo >= 3 ? "#f9a8d4" : "#fde047");
 
     this.flashAlpha = 0.14;
     this.shake(2.5, 0.12);
@@ -996,6 +1075,87 @@ export class GameEngine {
     }
   }
 
+  // ===================== BONUS / POWER-UPS EN EL MAPA =====================
+  spawnRandomPowerup() {
+    if (!this.level || this.powerups.length >= 2) return;
+    const tileSize = this.config.tileSize;
+    const freeCells = [];
+    for (let r = 1; r < this.level.map.length - 1; r++) {
+      const rowStr = this.level.map[r];
+      for (let c = 1; c < rowStr.length - 1; c++) {
+        if (SOLID_TILES.has(rowStr[c])) continue;
+        const hasObj = this.objects.some((o) => o.col === c && o.row === r);
+        const hasPu = this.powerups.some((u) => u.col === c && u.row === r);
+        if (!hasObj && !hasPu) freeCells.push({ col: c, row: r });
+      }
+    }
+    if (!freeCells.length) return;
+    const cell = freeCells[Math.floor(Math.random() * freeCells.length)];
+    const kinds = ["bizcochos", "termo", "caja"];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const pu = new PowerUp({
+      id: this.nextPowerupId++,
+      kind,
+      col: cell.col,
+      row: cell.row,
+      tileSize,
+    });
+    this.powerups.push(pu);
+    this.stateDirty = true;
+    this.context.spawnFX("spark", pu.x, pu.y);
+  }
+
+  hostCollectPowerup(pu, who) {
+    if (!pu || pu.done) return;
+    pu.done = true;
+    this.powerups = this.powerups.filter((u) => u !== pu);
+
+    if (pu.kind === "bizcochos") {
+      this.timeRemaining = Math.min(this.timeLimit + 15, this.timeRemaining + 10);
+    } else if (pu.kind === "termo") {
+      for (const pl of this.players) {
+        pl.mateBuffTimer = Math.max(pl.mateBuffTimer, 12);
+      }
+    } else if (pu.kind === "caja") {
+      const idx = this.objects.findIndex((o) => o.type !== "mesa_mate" && o.state === "broken" && !o.claimedBy);
+      const fallbackIdx = idx >= 0 ? idx : this.objects.findIndex((o) => o.type !== "mesa_mate" && o.state === "broken");
+      if (fallbackIdx >= 0) {
+        this.hostApplyFix(fallbackIdx, who ? who.id : this.selfId, false);
+      }
+    }
+
+    this.playPowerupEffects(pu.kind, pu.x, pu.y, who);
+    if (this.session && this.session.online) {
+      this.session.sendGame(
+        { k: "pwOk", id: pu.id, kind: pu.kind, by: who ? who.id : this.selfId, x: pu.x, y: pu.y },
+        "all"
+      );
+    }
+    this.stateDirty = true;
+  }
+
+  playPowerupEffects(kind, x, y, who) {
+    this.soundFX.playPowerup();
+    this.context.spawnFX("star", x, y);
+    this.flashAlpha = 0.1;
+    if (kind === "bizcochos") {
+      this.score += 150;
+      this.context.addFloatingText("🍪 ¡Bizcochitos! +10s", x, y - 10, "#fbbf24");
+    } else if (kind === "termo") {
+      this.score += 150;
+      if (this.localPlayer) this.localPlayer.mateBuffTimer = Math.max(this.localPlayer.mateBuffTimer, 12);
+      this.context.addFloatingText("🧉 ¡Mate para todo el equipo!", x, y - 10, "#4ade80");
+    } else {
+      this.score += 200;
+      this.context.addFloatingText(
+        `🧰 ¡Caja Express! ${who ? who.customName : ""}`.trim(),
+        x,
+        y - 10,
+        "#38bdf8"
+      );
+    }
+  }
+
   // ===================== MENSAJES DE RED =====================
   onNetMessage(from, d) {
     if (!this.running || !d || typeof d.k !== "string") return;
@@ -1012,6 +1172,22 @@ export class GameEngine {
         if (p && txt) {
           p.triggerEmote(txt);
           this.soundFX.playEmote();
+        }
+        break;
+      }
+      case "pw": {
+        if (!this.isHost) return;
+        const pu = this.powerups.find((u) => u.id === Number(d.id) && !u.done);
+        if (pu) this.hostCollectPowerup(pu, this.playersById.get(from) || null);
+        break;
+      }
+      case "pwOk": {
+        this.powerups = this.powerups.filter((u) => u.id !== Number(d.id));
+        const who = this.playersById.get(d.by) || null;
+        if (!who || !who.isLocal) {
+          this.playPowerupEffects(d.kind, Number(d.x) || 480, Number(d.y) || 350, who);
+        } else if (d.kind === "termo" && this.localPlayer) {
+          this.localPlayer.mateBuffTimer = Math.max(this.localPlayer.mateBuffTimer, 12);
         }
         break;
       }
@@ -1071,7 +1247,7 @@ export class GameEngine {
         break;
       }
       case "end": {
-        if (!this.isHost) this.finishLevel(!!d.won, d.tr);
+        if (!this.isHost) this.finishLevel(!!d.won, d.tr, d.sc, d.mc);
         break;
       }
       default:
@@ -1085,6 +1261,8 @@ export class GameEngine {
       {
         k: "st",
         t: Math.round(this.timeRemaining * 10) / 10,
+        sc: this.score,
+        cb: this.combo,
         o: this.objects.map((o) => [
           o.type,
           o.col,
@@ -1092,6 +1270,7 @@ export class GameEngine {
           o.state === "fixed" ? 1 : 0,
           o.claimedBy || null,
         ]),
+        pu: this.powerups.map((u) => [u.id, u.kind, u.col, u.row, Math.round(u.ttl * 10) / 10]),
         e: [...this.triggeredEvents],
         b: this.isBlackout ? 1 : 0,
       },
@@ -1102,6 +1281,11 @@ export class GameEngine {
 
   applySnapshot(st) {
     if (Number.isFinite(st.t)) this.timeRemaining = st.t;
+    if (Number.isFinite(st.sc)) this.score = Math.max(this.score, st.sc);
+    if (Number.isFinite(st.cb)) {
+      this.combo = st.cb;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+    }
     const now = performance.now();
     const tileSize = this.config.tileSize;
 
@@ -1123,6 +1307,18 @@ export class GameEngine {
         }
         obj.claimedBy = nextState === "fixed" ? null : claimedBy || null;
       }
+    }
+
+    if (Array.isArray(st.pu)) {
+      const byId = new Map(this.powerups.map((u) => [u.id, u]));
+      const nextList = [];
+      for (const [id, kind, col, row, ttl] of st.pu) {
+        let u = byId.get(id);
+        if (!u) u = new PowerUp({ id, kind, col, row, tileSize });
+        u.ttl = ttl;
+        nextList.push(u);
+      }
+      this.powerups = nextList;
     }
 
     this.isBlackout = !!st.b;
@@ -1149,7 +1345,7 @@ export class GameEngine {
     }
 
     const snap = practicing
-      ? { dx: 0, dy: 0, left: false, right: false, up: false, down: false, action: false, leftP: false, rightP: false, upP: false, downP: false, actionP: false, actionR: false, escP: false, pauseP: false }
+      ? { dx: 0, dy: 0, left: false, right: false, up: false, down: false, action: false, leftP: false, rightP: false, upP: false, downP: false, actionP: false, actionR: false, dashP: false, escP: false, pauseP: false }
       : this.input.snapshot();
 
     if (snap.pauseP && !blocking && !(this.minigames && this.minigames.isOpen)) {
@@ -1171,6 +1367,11 @@ export class GameEngine {
 
     this.time += dt;
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (this.comboTimer <= 0) this.combo = 1;
+    }
 
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
     if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 0.6);
@@ -1199,20 +1400,51 @@ export class GameEngine {
           this.stateDirty = true;
         }
       }
+
+      this.nextPowerupTimer -= dt;
+      if (this.nextPowerupTimer <= 0) {
+        this.nextPowerupTimer = 22;
+        this.spawnRandomPowerup();
+      }
     }
 
     for (const obj of this.objects) obj.update(dt);
 
     const activeControls = this.paused
-      ? { dx: 0, dy: 0, left: false, right: false, up: false, down: false, action: false, leftP: false, rightP: false, upP: false, downP: false, actionP: false, actionR: false, escP: false }
+      ? { dx: 0, dy: 0, left: false, right: false, up: false, down: false, action: false, leftP: false, rightP: false, upP: false, downP: false, actionP: false, actionR: false, dashP: false, escP: false }
       : snap;
+
+    this.context.comboLevel = this.combo;
+    this.context.humanTarget = this.localPlayer ? this.localPlayer.nearbyTarget : null;
 
     if (this.localPlayer) {
       this.localPlayer.updateLocal(dt, activeControls, this.context);
     }
     for (const p of this.players) {
-      if (!p.isLocal) p.updateRemote(dt);
+      if (p.isBot) p.updateBot(dt, this.context);
+      else if (!p.isLocal) p.updateRemote(dt);
     }
+
+    // Power-ups en el mapa
+    for (const pu of this.powerups) {
+      pu.update(dt);
+      if (pu.done) continue;
+      for (const pl of this.players) {
+        if (!pl.isLocal && !pl.isBot) continue;
+        const c = pl.getCenter();
+        if (Math.hypot(c.x - pu.x, c.y - pu.y) <= 40) {
+          if (this.isHost || !this.session || !this.session.online) {
+            this.hostCollectPowerup(pu, pl);
+          } else if (pl.isLocal) {
+            pu.done = true;
+            this.playPowerupEffects(pu.kind, pu.x, pu.y, pl);
+            this.session.sendGame({ k: "pw", id: pu.id }, "host");
+          }
+          break;
+        }
+      }
+    }
+    this.powerups = this.powerups.filter((pu) => !pu.done);
 
     // Minijuego activo o apertura con Acción
     if (this.minigames && this.minigames.isOpen) {
@@ -1325,6 +1557,7 @@ export class GameEngine {
     const tasks = this.objects.filter((o) => o.type !== "mesa_mate");
     const completed = tasks.filter((o) => o.state === "fixed").length;
     const hasBuff = !!(this.localPlayer && this.localPlayer.mateBuffTimer > 0);
+    const dashReady = !!(this.localPlayer && this.localPlayer.dashCooldown <= 0 && !this.localPlayer.busy);
 
     const byType = new Map();
     for (const o of tasks) {
@@ -1347,6 +1580,10 @@ export class GameEngine {
       completed,
       total: tasks.length,
       hasMateBuff: hasBuff,
+      dashReady,
+      score: this.score,
+      combo: this.combo,
+      comboRatio: this.comboTimer / this.COMBO_WINDOW,
       taskBreakdown: [...byType.values()],
     });
   }
@@ -1370,9 +1607,15 @@ export class GameEngine {
     return this.input.lastInputType === "touch" ? "🛠️" : "[ESPACIO]";
   }
 
-  finishLevel(won, hostTimeRemaining = null) {
+  finishLevel(won, hostTimeRemaining = null, hostScore = null, hostMaxCombo = null) {
     if (!this.running) return;
     const tr = hostTimeRemaining != null ? hostTimeRemaining : this.timeRemaining;
+    if (won && hostScore == null) {
+      this.score += Math.ceil(tr) * 15;
+    }
+    const finalScore = hostScore != null ? hostScore : this.score;
+    const finalMaxCombo = hostMaxCombo != null ? hostMaxCombo : this.maxCombo;
+
     const rosterStats = this.players.map((p) => ({
       id: p.id,
       name: p.customName,
@@ -1384,7 +1627,7 @@ export class GameEngine {
     }));
 
     if (this.isHost && this.session && this.session.online) {
-      this.session.sendGame({ k: "end", won: !!won, tr }, "all");
+      this.session.sendGame({ k: "end", won: !!won, tr, sc: finalScore, mc: finalMaxCombo }, "all");
       this.session.endGame();
     }
     this.stop();
@@ -1397,6 +1640,8 @@ export class GameEngine {
         stars,
         timeRemaining: Math.ceil(tr),
         timeUsed: Math.max(0, this.timeLimit - tr),
+        score: finalScore,
+        maxCombo: finalMaxCombo,
         rosterStats,
       });
     } else {
@@ -1407,6 +1652,8 @@ export class GameEngine {
         stars: 0,
         timeRemaining: 0,
         timeUsed: this.timeLimit,
+        score: finalScore,
+        maxCombo: finalMaxCombo,
         rosterStats,
       });
     }
@@ -1436,6 +1683,11 @@ export class GameEngine {
         const cColor = obj.claimedBy ? this.playersById.get(obj.claimedBy)?.color : null;
         obj.draw(ctx, this.sheet, cColor);
       }
+    }
+
+    // 2b. Power-ups recolectables en el piso
+    for (const pu of this.powerups) {
+      pu.draw(ctx);
     }
 
     // 3. Objetos sólidos y jugadores ordenados por eje Y
