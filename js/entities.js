@@ -11,15 +11,15 @@ export const PLAYER_COLORS = [
 
 // name: etiqueta corta | verb: acción mostrada en el tooltip
 export const OBJECT_LABELS = {
-  banco: { name: "Banco", verb: "Clavar", repairTime: 2.6, fx: "dust", sound: "hammer" },
-  panel_electrico: { name: "Tablero", verb: "Conectar", repairTime: 3.0, fx: "spark", sound: "spark" },
-  mancha: { name: "Mancha", verb: "Fregar", repairTime: 2.2, fx: "dust", sound: "clean" },
-  pared_rota: { name: "Pared", verb: "Pintar", repairTime: 2.8, fx: "dust", sound: "hammer" },
-  sonido: { name: "Sonido", verb: "Calibrar", repairTime: 2.8, fx: "spark", sound: "spark" },
-  mesa_mate: { name: "Mate", verb: "Cebar", repairTime: 0.85, fx: "star", sound: "mate" },
+  banco: { icon: "🪑", name: "Banco", verb: "Clavar", repairTime: 2.6, fx: "dust", sound: "hammer" },
+  panel_electrico: { icon: "⚡", name: "Tablero", verb: "Conectar", repairTime: 3.0, fx: "spark", sound: "spark" },
+  mancha: { icon: "💧", name: "Mancha", verb: "Fregar", repairTime: 2.2, fx: "dust", sound: "clean" },
+  pared_rota: { icon: "🎨", name: "Pared", verb: "Pintar", repairTime: 2.8, fx: "dust", sound: "hammer" },
+  sonido: { icon: "🔊", name: "Sonido", verb: "Calibrar", repairTime: 2.8, fx: "spark", sound: "spark" },
+  mesa_mate: { icon: "🧉", name: "Mate", verb: "Cebar", repairTime: 0.85, fx: "star", sound: "mate" },
 };
 
-const DEFAULT_META = { name: "Objeto", verb: "Arreglar", repairTime: 2.5, fx: "dust", sound: "hammer" };
+const DEFAULT_META = { icon: "🛠️", name: "Objeto", verb: "Arreglar", repairTime: 2.5, fx: "dust", sound: "hammer" };
 
 export const INTERACT_RANGE = 78;
 const FIX_PULSE_DURATION = 0.55;
@@ -374,6 +374,15 @@ export class Player {
     this.busy = false; // haciendo un minijuego
     this.workProgress = 0; // 0..1 visible sobre el personaje
     this.nearbyTarget = null;
+    this.fixesCount = 0;
+    this.matesCount = 0;
+    this.emoteText = "";
+    this.emoteTimer = 0;
+  }
+
+  triggerEmote(text, duration = 2.4) {
+    this.emoteText = text;
+    this.emoteTimer = duration;
   }
 
   getFeetHitbox(nx = this.x, ny = this.y) {
@@ -439,6 +448,9 @@ export class Player {
   updateLocal(dt, controls, { map, tileSize, objects }) {
     if (this.mateBuffTimer > 0) {
       this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
+    }
+    if (this.emoteTimer > 0) {
+      this.emoteTimer = Math.max(0, this.emoteTimer - dt);
     }
 
     if (this.busy) {
@@ -514,6 +526,9 @@ export class Player {
     if (this.mateBuffTimer > 0) {
       this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
     }
+    if (this.emoteTimer > 0) {
+      this.emoteTimer = Math.max(0, this.emoteTimer - dt);
+    }
     this.animator.setAnimation(this.busy ? "action" : this.currentAnim);
     this.animator.update(dt);
   }
@@ -584,6 +599,27 @@ export class Player {
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = this.color;
       ctx.stroke();
+    }
+
+    if (this.emoteTimer > 0 && this.emoteText) {
+      const alpha = Math.min(1, this.emoteTimer * 2);
+      const bob = Math.sin(this.emoteTimer * 8) * 2;
+      ctx.globalAlpha = alpha;
+      ctx.font = "800 11px Nunito, sans-serif";
+      const tw = ctx.measureText(this.emoteText).width;
+      const bw = tw + 16;
+      const bh = 22;
+      const bx = Math.max(4, Math.min(960 - bw - 4, this.x + 32 - bw / 2));
+      const by = Math.max(4, this.y - (this.busy ? 62 : 40) + bob);
+      ctx.fillStyle = "rgba(20, 17, 31, 0.94)";
+      roundRectPath(ctx, bx, by, bw, bh, 9);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = this.color;
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.textBaseline = "middle";
+      ctx.fillText(this.emoteText, bx + bw / 2, by + bh / 2 + 0.5);
     }
     ctx.restore();
   }

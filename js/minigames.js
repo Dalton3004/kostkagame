@@ -83,7 +83,7 @@ export class MinigameManager {
     }, 260);
   }
 
-  open({ type, specialist = false, mate = false, touch = false, soundFX = null, onProgress, onSuccess, onCancel }) {
+  open({ type, specialist = false, mate = false, touch = false, speedMult = 1, practice = false, soundFX = null, onProgress, onSuccess, onCancel }) {
     this.close(true);
 
     this.soundFX = soundFX;
@@ -99,7 +99,10 @@ export class MinigameManager {
     const title = TITLES[type] || "¡Manos a la obra!";
     this.dom.title.textContent = title;
     if (this.dom.badge) {
-      if (specialist) {
+      if (practice) {
+        this.dom.badge.textContent = "🎓 Modo Práctica";
+        this.dom.badge.className = "mg-badge spec";
+      } else if (specialist) {
         this.dom.badge.textContent = "⚡ Tu Especialidad (más fácil)";
         this.dom.badge.className = "mg-badge spec";
       } else if (mate) {
@@ -113,7 +116,7 @@ export class MinigameManager {
     this.dom.progressFill.style.width = "0%";
     this.dom.stage.innerHTML = "";
 
-    this.active = this.createGame(type, { specialist, mate, touch });
+    this.active = this.createGame(type, { specialist, mate, touch, speedMult });
     this.dom.hint.textContent = this.active.hint;
     this.dom.overlay.classList.remove("hidden");
   }
@@ -204,10 +207,10 @@ export class MinigameManager {
   // --------------------------------------------------------------------------
   // 1. BANCO: Martillo rítmico (3 golpes en la zona verde)
   // --------------------------------------------------------------------------
-  makeHammerGame({ specialist, mate, touch }) {
+  makeHammerGame({ specialist, mate, touch, speedMult = 1 }) {
     const hitsNeeded = 3;
     const zoneWidth = specialist ? 0.3 : 0.21;
-    let speed = mate ? 1.05 : 1.25;
+    let speed = (mate ? 1.05 : 1.25) * speedMult;
     let cursor = 0.1;
     let dir = 1;
     let hits = 0;
@@ -454,9 +457,9 @@ export class MinigameManager {
   // --------------------------------------------------------------------------
   // 4 y 5. PARED ROTA (pintura) y MESA DE MATE (cebar): mantener y soltar en la zona
   // --------------------------------------------------------------------------
-  makePaintGame({ specialist, mate, touch, rounds = 2, isMate = false }) {
+  makePaintGame({ specialist, mate, touch, speedMult = 1, rounds = 2, isMate = false }) {
     const bandWidth = isMate ? 0.24 : specialist ? 0.24 : 0.17;
-    const fillSpeed = isMate ? 1.15 : mate ? 0.85 : 0.98;
+    const fillSpeed = (isMate ? 1.15 : mate ? 0.85 : 0.98) * speedMult;
     let round = 0;
     let charge = 0;
     let holding = false;
@@ -541,10 +544,10 @@ export class MinigameManager {
   // --------------------------------------------------------------------------
   // 6. SONIDO: Sintonía de consola (mantener la aguja centrada)
   // --------------------------------------------------------------------------
-  makeTuneGame({ specialist, mate, touch }) {
+  makeTuneGame({ specialist, mate, touch, speedMult = 1 }) {
     const tolerance = specialist ? 0.16 : 0.115;
     const holdNeeded = specialist ? 1.4 : 1.9;
-    const driftSpeed = mate ? 0.55 : 0.72;
+    const driftSpeed = (mate ? 0.55 : 0.72) * speedMult;
     let needle = 0.5 + (Math.random() < 0.5 ? -0.18 : 0.18);
     let heldTime = 0;
     let t = Math.random() * 6;

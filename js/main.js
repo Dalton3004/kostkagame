@@ -1,4 +1,17 @@
-import { LEVELS, getLevelRecord, getTotalStars, saveLevelResult } from "./levels.js";
+import {
+  LEVELS,
+  DIFFICULTIES,
+  ACHIEVEMENTS,
+  getLevelRecord,
+  getTotalStars,
+  saveLevelResult,
+  getSettings,
+  saveSettings,
+  getStats,
+  recordStatEvent,
+  getBrigadeRank,
+  resetProgress,
+} from "./levels.js";
 import { OBJECT_LABELS, PLAYER_COLORS } from "./entities.js";
 import { SoundFX, InputHandler, GameEngine } from "./engine.js";
 import { MinigameManager } from "./minigames.js";
@@ -9,9 +22,55 @@ import {
   buildInviteLink,
   readInviteCode,
   clearInviteFromUrl,
+  fetchOpenRooms,
 } from "./net.js";
 
 const NAME_STORAGE_KEY = "brigada_player_name_v1";
+
+const GUIDE_MINIGAMES = [
+  {
+    type: "banco",
+    icon: "🪑",
+    title: "Clavar el Banco",
+    spec: "Logística",
+    desc: "Presioná ESPACIO o tocá el martillo 3 veces justo cuando la aguja pasa por la zona verde.",
+  },
+  {
+    type: "panel_electrico",
+    icon: "⚡",
+    title: "Reconectar Tablero",
+    spec: "Mati (Electricista)",
+    desc: "Repetí la secuencia de flechas (3 pasos con especialidad, 4 normal) usando WASD, Flechas o botones.",
+  },
+  {
+    type: "mancha",
+    icon: "💧",
+    title: "Fregar Mancha",
+    spec: "Limpieza",
+    desc: "Alterná rápido ◀ y ▶ (A/D o botones en pantalla) para pasar el trapo antes de que baje la barra.",
+  },
+  {
+    type: "pared_rota",
+    icon: "🎨",
+    title: "Pintar la Pared",
+    spec: "Cata (Pintura y Arte)",
+    desc: "Mantené apretado ESPACIO/táctil para cargar el rodillo y soltá justo dentro de la franja dorada (2 pasadas).",
+  },
+  {
+    type: "sonido",
+    icon: "🔊",
+    title: "Calibrar Consola",
+    spec: "Feli (Sonido y Luces)",
+    desc: "Mantené la aguja centrada en la zona azul usando ◀ y ▶ mientras se estabiliza la señal.",
+  },
+  {
+    type: "mesa_mate",
+    icon: "🧉",
+    title: "Cebar un Buen Mate",
+    spec: "Buff +50% velocidad",
+    desc: "Cebá hasta la franja verde y soltá para ganar +50% de velocidad y facilitar los minijuegos por 15s.",
+  },
+];
 
 const screens = {
   menu: document.getElementById("screen-menu"),
@@ -113,15 +172,18 @@ async function init() {
   const { config, sheet } = assets;
   validateConfig(config);
 
+  let settings = getSettings();
   const soundFX = new SoundFX();
+  soundFX.setVolumes(settings);
   const input = new InputHandler();
   input.bindTouchControls(
     document.getElementById("virtual-dpad"),
     document.getElementById("btn-mobile-action")
   );
 
+  const mgOverlayEl = document.getElementById("minigame-overlay");
   const minigames = new MinigameManager({
-    overlay: document.getElementById("minigame-overlay"),
+    overlay: mgOverlayEl,
     panel: document.getElementById("mg-panel"),
     badge: document.getElementById("mg-badge"),
     title: document.getElementById("mg-title"),
@@ -146,6 +208,22 @@ async function init() {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.add("hidden"), ms);
   }
+
+  function showUnlockedAchievements(list) {
+    if (!list || !list.length) return;
+    const first = list[0];
+    showToast(`🏆 ¡Logro desbloqueado: ${first.icon} ${first.title}!`, 3400);
+  }
+
+  // ===================== RANGO Y BARRA SUPERIOR =====================
+  const rankChipEl = document.getElementById("player-rank-chip");
+  function refreshRankChip() {
+    const stars = getTotalStars();
+    const stats = getStats();
+    const rank = getBrigadeRank(stars, stats);
+    rankChipEl.textContent = `${rank.icon} ${rank.title} · ⭐ ${stars}/${LEVELS.length * 3}`;
+  }
+  refreshRankChip();
 
   // ===================== NOMBRE DE JUGADOR E INVITACIÓN =====================
   const playerNameEl = document.getElementById("player-name");
@@ -186,9 +264,61 @@ async function init() {
     inviteBannerEl.classList.remove("hidden");
   }
 
+  // ===================== EXPLORADOR DE SALAS ABIERTAS =====================
+  const openRoomsBoxEl = document.getElementById("open-rooms-box");
+  const openRoomsListEl = document.getElementById("open-rooms-list");
+
+  async function refreshOpenRooms(manual = false) {
+    if (document.body.dataset.screen !== "menu" && !manual) return;
+    const rooms = await fetchOpenRooms();
+    openRoomsListEl.innerHTML = "";
+    if (!rooms.length) {
+      openRoomsBoxEl.classList.add("hidden");
+      if (manual) showToast("No hay salas abiertas esperando ahora");
+      return;
+    }
+    openRoomsBoxEl.classList.remove("hidden");
+    rooms.forEach((r) => {
+      const row = document.createElement("div");
+      row.className = "open-room-card";
+
+      const meta = document.createElement("div");
+      meta.className = "open-room-meta";
+      const lvlName = LEVELS[r.levelIdx]?.name || `Iglesia ${r.levelIdx + 1}`;
+      const diffLabel = DIFFICULTIES[r.difficulty]?.label || "⛪ Normal";
+
+      const title = document.createElement("strong");
+      title.textContent = `Sala ${r.code} · ${r.hostName}`;
+
+      const sub = document.createElement("small");
+      sub.textContent = `${lvlName} · ${diffLabel} · 👥 ${r.playerCount}/${r.maxPlayers}`;
+
+      meta.append(title, sub);
+
+      const joinBtn = document.createElement("button");
+      joinBtn.type = "button";
+      joinBtn.className = "btn-mini";
+      joinBtn.textContent = "Unirme →";
+      joinBtn.addEventListener("click", () => joinRoomByCode(r.code));
+
+      row.append(meta, joinBtn);
+      openRoomsListEl.appendChild(row);
+    });
+  }
+
+  document.getElementById("btn-refresh-rooms").addEventListener("click", () => refreshOpenRooms(true));
+  setInterval(() => {
+    if (document.body.dataset.screen === "menu" && !document.hidden) {
+      refreshOpenRooms(false);
+    }
+  }, 4500);
+  refreshOpenRooms(false);
+
   // ===================== SELECTOR DE NIVEL (con récords) =====================
   const levelSelectEl = document.getElementById("start-level-select");
   const lobbyLevelSelectEl = document.getElementById("lobby-level-select");
+  const lobbyDiffSelectEl = document.getElementById("lobby-difficulty-select");
+  const lobbyDiffBadgeEl = document.getElementById("lobby-difficulty-badge");
   const levelListEl = document.getElementById("level-list");
   const totalStarsEl = document.getElementById("total-stars");
 
@@ -251,6 +381,7 @@ async function init() {
 
     totalStarsEl.textContent = `⭐ ${getTotalStars()} / ${LEVELS.length * 3}`;
     setCurrentLevel(currentLevelIdx);
+    refreshRankChip();
   }
 
   levelSelectEl.addEventListener("change", (e) => setCurrentLevel(Number(e.target.value)));
@@ -258,6 +389,9 @@ async function init() {
     const idx = Number(e.target.value);
     setCurrentLevel(idx);
     if (session && session.isHost) session.setLevel(idx);
+  });
+  lobbyDiffSelectEl.addEventListener("change", (e) => {
+    if (session && session.isHost) session.setDifficulty(e.target.value);
   });
 
   renderLevelPicker();
@@ -291,6 +425,7 @@ async function init() {
     const isHost = session.isHost;
     const me = room.players.find((p) => p.id === session.selfId) || room.players[0];
     const myCharId = me ? me.charId : null;
+    const roomDiff = room.difficulty || settings.difficulty || "normal";
 
     if (Number.isFinite(room.levelIdx)) {
       setCurrentLevel(room.levelIdx);
@@ -299,13 +434,17 @@ async function init() {
     selectHeadingEl.textContent = isOnline ? `SALA ${room.code}` : "ELEGÍ TU PERSONAJE";
     selectSubtitleEl.textContent = isOnline
       ? "Cada jugador maneja un único personaje — compartí el link para invitar amigos"
-      : `Modo solitario — elegí qué servidor querés controlar en ${LEVELS[currentLevelIdx].name}`;
+      : `Modo solitario (${DIFFICULTIES[roomDiff]?.label || "Normal"}) — elegí tu servidor para ${LEVELS[currentLevelIdx].name}`;
 
     roomPanelEl.classList.toggle("hidden", !isOnline);
     if (isOnline) {
       roomCodeEl.textContent = room.code;
       lobbyCountEl.textContent = `${room.players.length} / ${MAX_PLAYERS}`;
       lobbyLevelRowEl.classList.toggle("hidden", !isHost);
+      lobbyDiffBadgeEl.classList.toggle("hidden", isHost);
+      lobbyDiffBadgeEl.textContent = DIFFICULTIES[roomDiff]?.label || "⛪ Normal";
+      lobbyDiffSelectEl.value = roomDiff;
+
       lobbyPlayersEl.innerHTML = "";
       room.players.forEach((p, idx) => {
         const pill = document.createElement("div");
@@ -328,13 +467,11 @@ async function init() {
       });
     }
 
-    // Mapa personaje -> jugador que lo tiene
     const ownerByChar = new Map();
     room.players.forEach((p) => {
       if (p.charId) ownerByChar.set(p.charId, p);
     });
 
-    // Tarjetas de personajes
     gridEl.innerHTML = "";
     previewCanvases.length = 0;
     gridEl.dataset.count = String(Math.min(charIds.length, 6));
@@ -412,7 +549,6 @@ async function init() {
       gridEl.appendChild(card);
     });
 
-    // Resumen inferior y botón de inicio
     const allPicked = room.players.every((p) => !!p.charId);
     const myChar = myCharId ? config.characters[myCharId] : null;
     summaryEl.textContent = myChar
@@ -462,31 +598,95 @@ async function init() {
       cancelAnimationFrame(previewRaf);
       previewRaf = null;
     }
-    if (name === "menu") renderLevelPicker();
+    if (name === "menu") {
+      renderLevelPicker();
+      refreshOpenRooms(false);
+    }
   };
   document.body.dataset.screen = "menu";
 
-  // ===================== HUD, MODAL Y ENGINE =====================
+  // ===================== CONTROLES TÁCTILES Y MODALES EXTRA =====================
+  const mobileControlsEl = document.getElementById("mobile-controls");
+  const syncTouchClass = () => {
+    const wasHidden = !screens.game.classList.contains("active");
+    if (wasHidden) screens.game.classList.add("active");
+    const visible = getComputedStyle(mobileControlsEl).display !== "none";
+    if (wasHidden) screens.game.classList.remove("active");
+    document.body.classList.toggle("touch-hidden", !visible);
+    return visible;
+  };
+
+  function applyTouchSetting(mode) {
+    mobileControlsEl.classList.remove("force-show", "force-hide");
+    if (mode === "show") mobileControlsEl.classList.add("force-show");
+    else if (mode === "hide") mobileControlsEl.classList.add("force-hide");
+    syncTouchClass();
+  }
+  applyTouchSetting(settings.touchMode);
+
+  // Modales secundarios
+  const modalPauseEl = document.getElementById("modal-pause");
+  const modalSettingsEl = document.getElementById("modal-settings");
+  const modalGuideEl = document.getElementById("modal-guide");
+  const modalStatsEl = document.getElementById("modal-stats");
+  let practiceActive = false;
+  let practiceRaf = null;
+  let practiceLast = 0;
+
+  function isModalBlocking() {
+    return (
+      !modalSettingsEl.classList.contains("hidden") ||
+      !modalGuideEl.classList.contains("hidden") ||
+      !modalStatsEl.classList.contains("hidden")
+    );
+  }
+
+  // ===================== HUD, MODAL RESULTADO Y ENGINE =====================
   const timerEl = document.getElementById("hud-timer");
   const progressEl = document.getElementById("hud-progress");
   const progressBarEl = document.getElementById("hud-progress-bar");
+  const taskChipsEl = document.getElementById("hud-task-chips");
   const buffEl = document.getElementById("hud-buff");
   const hudRoomEl = document.getElementById("hud-room");
   const eventBannerEl = document.getElementById("hud-event-banner");
   const modalEl = document.getElementById("modal-result");
   const actionBtnEl = document.getElementById("btn-mobile-action");
   const actionLabelEl = document.getElementById("action-label");
-  const mobileControlsEl = document.getElementById("mobile-controls");
   const retryBtn = document.getElementById("btn-retry-level");
   const nextBtn = document.getElementById("btn-next-level");
   const modalLobbyBtn = document.getElementById("btn-modal-lobby");
   const modalMenuBtn = document.getElementById("btn-modal-menu");
   const resultWaitEl = document.getElementById("result-wait");
+  const resultMvpEl = document.getElementById("result-mvp");
 
-  const hudCache = { time: "", progress: "", pct: -1, danger: null, buff: null };
+  const hudCache = { time: "", progress: "", pct: -1, danger: null, buff: null, chipsKey: "" };
 
   const uiBridge = {
-    updateHUD({ timeRemaining, completed, total, hasMateBuff }) {
+    isPracticeOpen: () => practiceActive,
+    isModalBlocking,
+    onPauseChange(paused) {
+      if (!paused) {
+        modalPauseEl.classList.add("hidden");
+        return;
+      }
+      const isOnline = !!(session && session.online);
+      const isHost = !session || session.isHost;
+      const lvl = LEVELS[currentLevelIdx];
+      const diff = session?.room?.difficulty || settings.difficulty || "normal";
+
+      document.getElementById("pause-title").textContent = isOnline ? "📋 MENÚ DE SALA" : "⏸️ PAUSA";
+      document.getElementById("pause-room-info").textContent = isOnline
+        ? `Sala ${session.room.code} · ${lvl.name} · ${DIFFICULTIES[diff]?.label || "Normal"}`
+        : `${lvl.name} · ${DIFFICULTIES[diff]?.label || "Normal"}`;
+      document.getElementById("btn-pause-copy").classList.toggle("hidden", !isOnline);
+      document.getElementById("btn-pause-restart").classList.toggle("hidden", !isHost);
+      modalPauseEl.classList.remove("hidden");
+    },
+    onTaskDone({ type, isSpec, restoredLight }) {
+      const { newlyUnlocked } = recordStatEvent({ type, isSpec, restoredLight });
+      showUnlockedAchievements(newlyUnlocked);
+    },
+    updateHUD({ timeRemaining, completed, total, hasMateBuff, taskBreakdown }) {
       const t = formatTime(timeRemaining);
       if (t !== hudCache.time) {
         hudCache.time = t;
@@ -511,6 +711,20 @@ async function init() {
         hudCache.buff = hasMateBuff;
         buffEl.classList.toggle("hidden", !hasMateBuff);
       }
+      if (Array.isArray(taskBreakdown)) {
+        const key = taskBreakdown.map((c) => `${c.type}:${c.remaining}/${c.total}`).join("|");
+        if (key !== hudCache.chipsKey) {
+          hudCache.chipsKey = key;
+          taskChipsEl.innerHTML = "";
+          taskBreakdown.forEach((c) => {
+            const chip = document.createElement("span");
+            chip.className = "task-chip" + (c.remaining === 0 ? " done" : "");
+            chip.textContent = `${c.icon} ${c.remaining}`;
+            chip.title = `${c.name}: faltan ${c.remaining} de ${c.total}`;
+            taskChipsEl.appendChild(chip);
+          });
+        }
+      }
     },
     pulseProgress() {
       [progressEl, progressBarEl].forEach((el) => {
@@ -533,7 +747,7 @@ async function init() {
     hideEventBanner() {
       eventBannerEl.classList.add("hidden");
     },
-    showResultModal({ won, stars, timeRemaining, timeUsed }) {
+    showResultModal({ won, stars, timeRemaining, timeUsed, rosterStats }) {
       const badge = document.getElementById("result-badge");
       const title = document.getElementById("result-title");
       const starsEl = document.getElementById("result-stars");
@@ -542,8 +756,14 @@ async function init() {
       const lvl = LEVELS[currentLevelIdx];
       const canControl = !session || session.isHost;
 
+      modalPauseEl.classList.add("hidden");
+
       if (won) {
         const { record, newBestTime, newBestStars } = saveLevelResult(lvl.id, stars, timeUsed);
+        const { newlyUnlocked } = recordStatEvent({ wonLevel: true, stars, totalStars: getTotalStars() });
+        showUnlockedAchievements(newlyUnlocked);
+        refreshRankChip();
+
         badge.textContent = "¡MISIÓN CUMPLIDA!";
         badge.classList.remove("fail");
         title.textContent = `¡${lvl.name} quedó impecable!`;
@@ -572,6 +792,41 @@ async function init() {
         }
       }
 
+      // Resumen de aportes y MVP del equipo
+      if (Array.isArray(rosterStats) && rosterStats.length > 0) {
+        const sorted = [...rosterStats].sort((a, b) => b.fixes * 2 + b.mates - (a.fixes * 2 + a.mates));
+        const topScore = sorted[0].fixes * 2 + sorted[0].mates;
+        resultMvpEl.innerHTML = "";
+        const head = document.createElement("div");
+        head.className = "result-mvp-head";
+        head.textContent = rosterStats.length > 1 ? "RESUMEN Y MVP DEL EQUIPO" : "TU DESEMPEÑO";
+        const list = document.createElement("div");
+        list.className = "mvp-list";
+        sorted.forEach((p, idx) => {
+          const row = document.createElement("div");
+          const score = p.fixes * 2 + p.mates;
+          const isMvp = idx === 0 && score > 0 && rosterStats.length > 1;
+          row.className = "mvp-row" + (isMvp ? " mvp-winner" : "");
+
+          const left = document.createElement("span");
+          left.style.color = p.color;
+          left.textContent = `${isMvp ? "🏆 MVP · " : ""}${p.name}`;
+
+          const right = document.createElement("span");
+          right.textContent = `🛠️ ${p.fixes}${p.mates ? ` · 🧉 ${p.mates}` : ""}`;
+
+          row.append(left, right);
+          list.appendChild(row);
+        });
+        if (topScore === 0 && rosterStats.length > 1) {
+          head.textContent = "RESUMEN DE LA BRIGADA";
+        }
+        resultMvpEl.append(head, list);
+        resultMvpEl.classList.remove("hidden");
+      } else {
+        resultMvpEl.classList.add("hidden");
+      }
+
       retryBtn.classList.toggle("hidden", !canControl);
       nextBtn.classList.toggle("hidden", !canControl || !won);
       modalLobbyBtn.classList.toggle("hidden", !canControl);
@@ -596,6 +851,7 @@ async function init() {
     minigames,
     ui: uiBridge,
   });
+  engine.setSettings({ screenShake: settings.screenShake });
 
   function updateHudRoom() {
     if (session && session.online && session.room) {
@@ -609,6 +865,7 @@ async function init() {
   function launchGame({ levelIdx, room }) {
     setCurrentLevel(levelIdx);
     const lvl = LEVELS[currentLevelIdx];
+    const diff = room?.difficulty || session?.room?.difficulty || settings.difficulty || "normal";
     document.getElementById("hud-level-tag").textContent = `IGLESIA ${lvl.id}/${LEVELS.length}`;
     document.getElementById("hud-level-name").textContent = lvl.name;
     updateHudRoom();
@@ -621,12 +878,14 @@ async function init() {
 
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     input.releaseAll();
+    modalPauseEl.classList.add("hidden");
     showScreen("game");
     engine.startLevel({
       level: lvl,
       roster,
       selfId: session.selfId,
       session,
+      difficulty: diff,
     });
   }
 
@@ -635,6 +894,7 @@ async function init() {
     engine.stop();
     uiBridge.hideResultModal();
     uiBridge.hideEventBanner();
+    modalPauseEl.classList.add("hidden");
     if (session) {
       session.close();
       session = null;
@@ -687,6 +947,7 @@ async function init() {
       engine.stop();
       uiBridge.hideResultModal();
       uiBridge.hideEventBanner();
+      modalPauseEl.classList.add("hidden");
       renderLobby();
       showScreen("select");
     });
@@ -709,7 +970,7 @@ async function init() {
     soundFX.ensureContext();
     setNetStatus("");
     closeSession();
-    const s = new LocalSession(getMyName(), currentLevelIdx);
+    const s = new LocalSession(getMyName(), currentLevelIdx, settings.difficulty);
     attachSession(s);
     autoPickFirstFree(s);
     renderLobby();
@@ -726,7 +987,7 @@ async function init() {
     try {
       await s.connect();
       attachSession(s);
-      await s.createRoom(getMyName(), currentLevelIdx);
+      await s.createRoom(getMyName(), currentLevelIdx, settings.difficulty);
       clearInviteFromUrl();
       inviteBannerEl.classList.add("hidden");
       autoPickFirstFree(s);
@@ -788,8 +1049,7 @@ async function init() {
     }
   });
 
-  // Compartir / copiar link de invitación
-  document.getElementById("btn-copy-invite").addEventListener("click", async () => {
+  async function copyRoomInvite() {
     if (!session || !session.room || !session.room.code) return;
     const link = buildInviteLink(session.room.code);
     try {
@@ -798,7 +1058,10 @@ async function init() {
     } catch {
       window.prompt("Copiá este link para invitar a tus amigos:", link);
     }
-  });
+  }
+
+  document.getElementById("btn-copy-invite").addEventListener("click", copyRoomInvite);
+  document.getElementById("btn-pause-copy").addEventListener("click", copyRoomInvite);
 
   document.getElementById("btn-share-invite").addEventListener("click", async () => {
     if (!session || !session.room || !session.room.code) return;
@@ -859,7 +1122,311 @@ async function init() {
 
   document.getElementById("btn-back-menu").addEventListener("click", exitToMenu);
   modalMenuBtn.addEventListener("click", exitToMenu);
+  document.getElementById("btn-pause-exit").addEventListener("click", exitToMenu);
 
+  // Pausa y emotes en partida
+  document.getElementById("btn-pause").addEventListener("click", () => engine.togglePause());
+  document.getElementById("btn-resume-game").addEventListener("click", () => engine.setPaused(false));
+  document.getElementById("btn-pause-restart").addEventListener("click", () => {
+    if (!session || !session.isHost) return;
+    modalPauseEl.classList.add("hidden");
+    session.start(currentLevelIdx);
+  });
+  document.getElementById("btn-pause-settings").addEventListener("click", openSettingsModal);
+  document.getElementById("btn-pause-guide").addEventListener("click", openGuideModal);
+
+  document.querySelectorAll(".emote-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      soundFX.ensureContext();
+      engine.sendEmote(btn.dataset.emote);
+      btn.blur();
+    });
+  });
+
+  // ===================== MODAL AJUSTES =====================
+  const setMusicVolEl = document.getElementById("set-music-vol");
+  const setMusicValEl = document.getElementById("set-music-val");
+  const setSfxVolEl = document.getElementById("set-sfx-vol");
+  const setSfxValEl = document.getElementById("set-sfx-val");
+  const setDiffEl = document.getElementById("set-difficulty");
+  const setShakeEl = document.getElementById("set-shake");
+  const setTouchEl = document.getElementById("set-touch");
+
+  function syncSettingsUI() {
+    const mp = Math.round(settings.musicVolume * 100);
+    const sp = Math.round(settings.sfxVolume * 100);
+    setMusicVolEl.value = String(mp);
+    setMusicValEl.textContent = `${mp}%`;
+    setSfxVolEl.value = String(sp);
+    setSfxValEl.textContent = `${sp}%`;
+    setDiffEl.value = settings.difficulty;
+    setShakeEl.checked = settings.screenShake;
+    setTouchEl.value = settings.touchMode;
+  }
+
+  function openSettingsModal() {
+    syncSettingsUI();
+    modalSettingsEl.classList.remove("hidden");
+  }
+
+  function closeSettingsModal() {
+    modalSettingsEl.classList.add("hidden");
+  }
+
+  document.getElementById("btn-open-settings").addEventListener("click", openSettingsModal);
+  document.getElementById("btn-close-settings").addEventListener("click", closeSettingsModal);
+  document.getElementById("btn-save-settings").addEventListener("click", closeSettingsModal);
+
+  setMusicVolEl.addEventListener("input", () => {
+    const v = Number(setMusicVolEl.value) / 100;
+    setMusicValEl.textContent = `${setMusicVolEl.value}%`;
+    settings = saveSettings({ musicVolume: v });
+    soundFX.setVolumes(settings);
+  });
+  setSfxVolEl.addEventListener("input", () => {
+    const v = Number(setSfxVolEl.value) / 100;
+    setSfxValEl.textContent = `${setSfxVolEl.value}%`;
+    settings = saveSettings({ sfxVolume: v });
+    soundFX.setVolumes(settings);
+  });
+  setDiffEl.addEventListener("change", () => {
+    settings = saveSettings({ difficulty: setDiffEl.value });
+  });
+  setShakeEl.addEventListener("change", () => {
+    settings = saveSettings({ screenShake: setShakeEl.checked });
+    engine.setSettings({ screenShake: settings.screenShake });
+  });
+  setTouchEl.addEventListener("change", () => {
+    settings = saveSettings({ touchMode: setTouchEl.value });
+    applyTouchSetting(settings.touchMode);
+  });
+
+  document.getElementById("btn-reset-progress").addEventListener("click", () => {
+    if (!window.confirm("¿Querés borrar todas tus estrellas, récords y logros?")) return;
+    resetProgress();
+    renderLevelPicker();
+    refreshRankChip();
+    showToast("🗑️ Progreso y récords reiniciados");
+  });
+
+  // ===================== MODAL GUÍA + MODO PRÁCTICA =====================
+  const guideTabMg = document.getElementById("guide-tab-mg");
+  const guideTabTeam = document.getElementById("guide-tab-team");
+  const guideContentEl = document.getElementById("guide-content");
+
+  function stopPractice() {
+    practiceActive = false;
+    if (practiceRaf) {
+      cancelAnimationFrame(practiceRaf);
+      practiceRaf = null;
+    }
+    mgOverlayEl.classList.remove("practice-front");
+    minigames.close(true);
+  }
+
+  function startPracticeMinigame(type) {
+    soundFX.ensureContext();
+    stopPractice();
+    modalGuideEl.classList.add("hidden");
+    practiceActive = true;
+    mgOverlayEl.classList.add("practice-front");
+    input.releaseAll();
+
+    const speedMult = DIFFICULTIES[settings.difficulty]?.speedMult || 1;
+    minigames.open({
+      type,
+      specialist: false,
+      mate: false,
+      touch: input.lastInputType === "touch",
+      speedMult,
+      practice: true,
+      soundFX,
+      onSuccess() {
+        stopPractice();
+        soundFX.playComplete();
+        showToast("🎯 ¡Excelente práctica!");
+        modalGuideEl.classList.remove("hidden");
+      },
+      onCancel() {
+        stopPractice();
+        modalGuideEl.classList.remove("hidden");
+      },
+    });
+
+    practiceLast = performance.now();
+    const tick = (now) => {
+      if (!practiceActive || !minigames.isOpen) return;
+      const dt = Math.min(0.05, Math.max(0, (now - practiceLast) / 1000));
+      practiceLast = now;
+      minigames.update(dt, input.snapshot());
+      if (practiceActive && minigames.isOpen) {
+        practiceRaf = requestAnimationFrame(tick);
+      }
+    };
+    practiceRaf = requestAnimationFrame(tick);
+  }
+
+  function renderGuideTab(tab) {
+    guideTabMg.classList.toggle("active", tab === "mg");
+    guideTabTeam.classList.toggle("active", tab === "team");
+    guideTabMg.setAttribute("aria-selected", tab === "mg" ? "true" : "false");
+    guideTabTeam.setAttribute("aria-selected", tab === "team" ? "true" : "false");
+    guideContentEl.innerHTML = "";
+
+    if (tab === "mg") {
+      const grid = document.createElement("div");
+      grid.className = "guide-mg-grid";
+      GUIDE_MINIGAMES.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "guide-mg-card";
+
+        const title = document.createElement("strong");
+        title.textContent = `${item.icon} ${item.title}`;
+
+        const spec = document.createElement("small");
+        spec.style.color = "#7dd3fc";
+        spec.textContent = `Especialidad: ${item.spec}`;
+
+        const desc = document.createElement("p");
+        desc.textContent = item.desc;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-mini";
+        btn.textContent = "▶️ Practicar";
+        btn.addEventListener("click", () => startPracticeMinigame(item.type));
+
+        card.append(title, spec, desc, btn);
+        grid.appendChild(card);
+      });
+      guideContentEl.appendChild(grid);
+    } else {
+      const grid = document.createElement("div");
+      grid.className = "guide-team-grid";
+      Object.values(config.characters).forEach((c) => {
+        const card = document.createElement("div");
+        card.className = "guide-team-card";
+        const objMeta = OBJECT_LABELS[c.specialty];
+
+        const t = document.createElement("strong");
+        t.textContent = `${c.name} — ${c.role}`;
+
+        const d = document.createElement("p");
+        d.textContent = `Su especialidad (${objMeta ? objMeta.name : c.specialty}) hace ese minijuego más amplio y fácil.`;
+
+        card.append(t, d);
+        grid.appendChild(card);
+      });
+
+      const rules = document.createElement("div");
+      rules.className = "guide-team-card";
+      rules.style.gridColumn = "1 / -1";
+      const rt = document.createElement("strong");
+      rt.textContent = "⚡ Consejos para sacar 3 ⭐";
+      const rp = document.createElement("p");
+      rp.textContent =
+        "En salas online, dividanse según la especialidad de cada uno. Si ocurre un apagón, corran al tablero eléctrico. Y usen las teclas 1-4 (o la barra superior) para avisarse rápido.";
+      rules.append(rt, rp);
+      grid.appendChild(rules);
+
+      guideContentEl.appendChild(grid);
+    }
+  }
+
+  function openGuideModal() {
+    renderGuideTab("mg");
+    modalGuideEl.classList.remove("hidden");
+  }
+
+  guideTabMg.addEventListener("click", () => renderGuideTab("mg"));
+  guideTabTeam.addEventListener("click", () => renderGuideTab("team"));
+  document.getElementById("btn-open-guide").addEventListener("click", openGuideModal);
+  document.getElementById("btn-close-guide").addEventListener("click", () => modalGuideEl.classList.add("hidden"));
+
+  // ===================== MODAL LOGROS Y ESTADÍSTICAS =====================
+  function openStatsModal() {
+    const stats = getStats();
+    const stars = getTotalStars();
+    const rank = getBrigadeRank(stars, stats);
+
+    const rankBox = document.getElementById("stats-rank-box");
+    rankBox.innerHTML = "";
+    const left = document.createElement("div");
+    const rTitle = document.createElement("strong");
+    rTitle.style.fontSize = "1.05rem";
+    rTitle.textContent = `${rank.icon} Rango: ${rank.title}`;
+    const rSub = document.createElement("div");
+    rSub.style.fontSize = "0.8rem";
+    rSub.style.color = "#cbd5e1";
+    rSub.textContent = `Estrellas totales: ⭐ ${stars} / ${LEVELS.length * 3}`;
+    left.append(rTitle, rSub);
+
+    const right = document.createElement("div");
+    right.style.fontWeight = "900";
+    right.style.color = "#86efac";
+    const unlockedCount = ACHIEVEMENTS.filter((a) => !!stats.unlocked[a.id]).length;
+    right.textContent = `🏆 ${unlockedCount} / ${ACHIEVEMENTS.length} logros`;
+    rankBox.append(left, right);
+
+    const sumEl = document.getElementById("stats-summary");
+    sumEl.innerHTML = "";
+    [
+      { label: "Iglesias listas", val: stats.gamesWon },
+      { label: "Reparaciones", val: stats.totalFixes },
+      { label: "Especialidades", val: stats.specFixes },
+      { label: "Mates cebados", val: stats.matesServed },
+    ].forEach((s) => {
+      const pill = document.createElement("div");
+      pill.className = "stat-pill";
+      const v = document.createElement("strong");
+      v.textContent = String(s.val);
+      const l = document.createElement("small");
+      l.textContent = s.label;
+      pill.append(v, l);
+      sumEl.appendChild(pill);
+    });
+
+    const achGrid = document.getElementById("achievements-grid");
+    achGrid.innerHTML = "";
+    ACHIEVEMENTS.forEach((a) => {
+      const unlocked = !!stats.unlocked[a.id];
+      const card = document.createElement("div");
+      card.className = "ach-card" + (unlocked ? "" : " locked");
+
+      const ic = document.createElement("span");
+      ic.className = "ach-icon";
+      ic.textContent = unlocked ? a.icon : "🔒";
+
+      const txt = document.createElement("div");
+      const t = document.createElement("strong");
+      t.textContent = a.title;
+      const d = document.createElement("small");
+      d.textContent = a.desc;
+      txt.append(t, d);
+
+      card.append(ic, txt);
+      achGrid.appendChild(card);
+    });
+
+    modalStatsEl.classList.remove("hidden");
+  }
+
+  document.getElementById("btn-open-stats").addEventListener("click", openStatsModal);
+  document.getElementById("btn-close-stats").addEventListener("click", () => modalStatsEl.classList.add("hidden"));
+
+  // Escape cierra modales superiores cuando están abiertos
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || practiceActive) return;
+    if (!modalSettingsEl.classList.contains("hidden")) {
+      modalSettingsEl.classList.add("hidden");
+    } else if (!modalGuideEl.classList.contains("hidden")) {
+      modalGuideEl.classList.add("hidden");
+    } else if (!modalStatsEl.classList.contains("hidden")) {
+      modalStatsEl.classList.add("hidden");
+    }
+  });
+
+  // ===================== BOTONES DE AUDIO Y CONTROLES TÁCTILES =====================
   const muteBtn = document.getElementById("btn-mute");
   muteBtn.addEventListener("click", () => {
     const isMuted = soundFX.toggleMute();
@@ -867,16 +1434,7 @@ async function init() {
     muteBtn.setAttribute("aria-pressed", isMuted ? "true" : "false");
   });
 
-  // Mostrar/ocultar controles táctiles: funciona tanto en PC (forzar) como en celular (ocultar)
   const touchBtn = document.getElementById("btn-toggle-touch");
-  const syncTouchClass = () => {
-    const wasHidden = !screens.game.classList.contains("active");
-    if (wasHidden) screens.game.classList.add("active");
-    const visible = getComputedStyle(mobileControlsEl).display !== "none";
-    if (wasHidden) screens.game.classList.remove("active");
-    document.body.classList.toggle("touch-hidden", !visible);
-    return visible;
-  };
   touchBtn.addEventListener("click", () => {
     const visible = syncTouchClass();
     mobileControlsEl.classList.remove("force-show", "force-hide");

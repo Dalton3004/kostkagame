@@ -7,6 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛪</text></svg>" />
   <title>Brigada de Servicio — ¡A restaurar la iglesia!</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,6 +24,15 @@
     <!-- PANTALLA 1: MENÚ PRINCIPAL -->
     <section id="screen-menu" class="screen active">
       <div class="menu-card">
+        <div class="menu-top-bar">
+          <div id="player-rank-chip" class="rank-chip" title="Tu rango actual en la brigada">🌱 Nuevo en el Grupo · ⭐ 0/12</div>
+          <div class="menu-nav-btns">
+            <button id="btn-open-guide" type="button" class="btn-mini">📖 Guía / Practicar</button>
+            <button id="btn-open-stats" type="button" class="btn-mini">🏆 Logros</button>
+            <button id="btn-open-settings" type="button" class="btn-mini">⚙️ Ajustes</button>
+          </div>
+        </div>
+
         <div class="badge-top">EDICIÓN MULTIJUGADOR + MINIJUEGOS</div>
         <h1 class="game-title">BRIGADA<br /><span>DE SERVICIO</span></h1>
         <p class="game-subtitle">
@@ -48,28 +58,28 @@
             <span class="rule-icon">🕹️</span>
             <div>
               <strong>1 personaje por jugador</strong>
-              <small>WASD / Flechas / D-Pad</small>
+              <small>WASD / Flechas / D-Pad · P Pausa</small>
             </div>
           </div>
           <div class="rule-pill">
             <span class="rule-icon">🛠️</span>
             <div>
               <strong>Minijuegos de Servicio</strong>
-              <small>ESPACIO / E / 🛠️ cerca del objeto</small>
+              <small>ESPACIO / E / 🛠️ · Practicá en 📖 Guía</small>
             </div>
           </div>
           <div class="rule-pill">
             <span class="rule-icon">⚡</span>
             <div>
-              <strong>Especialidad</strong>
-              <small>Minijuegos más fáciles en tu área</small>
+              <strong>Especialidad + Emotes</strong>
+              <small>Ventaja en tu área · Teclas 1-4 avisos</small>
             </div>
           </div>
           <div class="rule-pill">
             <span class="rule-icon">🌐</span>
             <div>
               <strong>Salas Online + 🧉 Mate</strong>
-              <small>Hasta 6 amigos por link de invitación</small>
+              <small>Hasta 6 amigos por link o salas abiertas</small>
             </div>
           </div>
         </div>
@@ -90,6 +100,13 @@
           <div class="join-row">
             <input id="join-code" type="text" maxlength="4" class="join-code-input" placeholder="CÓDIGO" aria-label="Código de sala de 4 letras" autocapitalize="characters" />
             <button id="btn-join-room" type="button" class="btn-ghost">UNIRSE A SALA</button>
+          </div>
+          <div id="open-rooms-box" class="open-rooms-box hidden">
+            <div class="open-rooms-head">
+              <span>🌐 Salas abiertas en el servidor</span>
+              <button id="btn-refresh-rooms" type="button" class="btn-mini" title="Actualizar lista">🔄</button>
+            </div>
+            <div id="open-rooms-list" class="open-rooms-list"></div>
           </div>
           <p id="net-status" class="net-status hidden" role="status"></p>
         </div>
@@ -122,9 +139,16 @@
           <div class="room-roster">
             <div class="room-roster-head">
               <span>Equipo conectado (<span id="lobby-count">1 / 6</span>)</span>
+              <span id="lobby-difficulty-badge" class="lobby-diff-badge hidden">⛪ Normal</span>
               <div id="lobby-level-row" class="lobby-level-row hidden">
                 <label for="lobby-level-select">Iglesia:</label>
                 <select id="lobby-level-select" class="lobby-level-select"></select>
+                <label for="lobby-difficulty-select">Ritmo:</label>
+                <select id="lobby-difficulty-select" class="lobby-level-select">
+                  <option value="tranqui">🌱 Tranqui</option>
+                  <option value="normal" selected>⛪ Normal</option>
+                  <option value="caos">🔥 Caos</option>
+                </select>
               </div>
             </div>
             <div id="lobby-players" class="lobby-players"></div>
@@ -163,18 +187,27 @@
             <div class="progress-track">
               <div id="hud-progress-bar" class="progress-fill" style="width: 0%"></div>
             </div>
+            <div id="hud-task-chips" class="hud-task-chips"></div>
           </div>
         </div>
 
         <div class="hud-group hud-right">
           <div id="hud-buff" class="hud-buff hidden">🧉 Mate +50%</div>
           <div id="hud-timer" class="hud-timer" role="timer" aria-live="off">01:50</div>
+          <button id="btn-pause" type="button" class="hud-icon-btn" title="Pausa y Menú (P / Esc)" aria-label="Pausa y Menú">⏸️</button>
           <button id="btn-toggle-touch" type="button" class="hud-icon-btn" title="Mostrar/ocultar controles táctiles" aria-label="Mostrar u ocultar controles táctiles">🎮</button>
           <button id="btn-mute" type="button" class="hud-icon-btn" title="Silenciar/Activar audio" aria-label="Silenciar o activar audio" aria-pressed="false">🔊</button>
         </div>
       </header>
 
       <div id="hud-event-banner" class="event-banner hidden" role="status"></div>
+
+      <div id="hud-emote-bar" class="hud-emote-bar" aria-label="Avisos rápidos para el equipo">
+        <button type="button" class="emote-btn" data-emote="1" title="1 · ¡Ayuda acá!">🆘 <small>1</small></button>
+        <button type="button" class="emote-btn" data-emote="2" title="2 · ¡Yo me encargo!">⚡ <small>2</small></button>
+        <button type="button" class="emote-btn" data-emote="3" title="3 · ¡Hora del mate!">🧉 <small>3</small></button>
+        <button type="button" class="emote-btn" data-emote="4" title="4 · ¡Vamos equipo!">🙌 <small>4</small></button>
+      </div>
 
       <div class="canvas-stage">
         <canvas id="game-canvas" width="960" height="704"></canvas>
@@ -196,22 +229,6 @@
         </button>
       </div>
 
-      <!-- OVERLAY DE MINIJUEGO ACTIVO -->
-      <div id="minigame-overlay" class="mg-overlay hidden">
-        <div id="mg-panel" class="mg-panel" role="dialog" aria-modal="true" aria-labelledby="mg-title">
-          <div class="mg-head">
-            <span id="mg-badge" class="mg-badge">🛠️ Servicio</span>
-            <button id="mg-cancel" type="button" class="mg-close" title="Cancelar (ESC)" aria-label="Cancelar minijuego">✕</button>
-          </div>
-          <h3 id="mg-title" class="mg-title">¡Manos a la obra!</h3>
-          <p id="mg-hint" class="mg-hint">Completá la tarea</p>
-          <div id="mg-stage" class="mg-stage"></div>
-          <div class="mg-progress-track">
-            <div id="mg-progress-fill" class="mg-progress-fill" style="width: 0%"></div>
-          </div>
-        </div>
-      </div>
-
       <!-- MODAL DE RESULTADO DE NIVEL -->
       <div id="modal-result" class="modal-overlay hidden">
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
@@ -220,6 +237,7 @@
           <div id="result-stars" class="result-stars">⭐⭐⭐</div>
           <p id="result-desc">Terminaste todas las tareas a tiempo.</p>
           <p id="result-record" class="result-record hidden"></p>
+          <div id="result-mvp" class="result-mvp hidden"></div>
           <p id="result-wait" class="result-wait hidden">Esperando a que el anfitrión elija cómo seguir…</p>
           <div class="modal-actions">
             <button id="btn-retry-level" type="button" class="btn-ghost">Reintentar</button>
@@ -230,6 +248,115 @@
         </div>
       </div>
     </section>
+
+    <!-- OVERLAY DE MINIJUEGO ACTIVO (reutilizado en partida y en Modo Práctica) -->
+    <div id="minigame-overlay" class="mg-overlay hidden">
+      <div id="mg-panel" class="mg-panel" role="dialog" aria-modal="true" aria-labelledby="mg-title">
+        <div class="mg-head">
+          <span id="mg-badge" class="mg-badge">🛠️ Servicio</span>
+          <button id="mg-cancel" type="button" class="mg-close" title="Cancelar (ESC)" aria-label="Cancelar minijuego">✕</button>
+        </div>
+        <h3 id="mg-title" class="mg-title">¡Manos a la obra!</h3>
+        <p id="mg-hint" class="mg-hint">Completá la tarea</p>
+        <div id="mg-stage" class="mg-stage"></div>
+        <div class="mg-progress-track">
+          <div id="mg-progress-fill" class="mg-progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE PAUSA EN PARTIDA -->
+    <div id="modal-pause" class="modal-overlay z-pause hidden">
+      <div class="modal-card modal-compact" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <h3 id="pause-title">⏸️ PAUSA</h3>
+        <p id="pause-room-info" class="pause-info">Modo Solitario</p>
+        <div class="pause-actions">
+          <button id="btn-resume-game" type="button" class="btn-primary">▶️ Continuar</button>
+          <button id="btn-pause-copy" type="button" class="btn-ghost hidden">📋 Copiar link de sala</button>
+          <button id="btn-pause-settings" type="button" class="btn-ghost">⚙️ Ajustes</button>
+          <button id="btn-pause-guide" type="button" class="btn-ghost">📖 Guía de Minijuegos</button>
+          <button id="btn-pause-restart" type="button" class="btn-ghost">🔄 Reiniciar Iglesia</button>
+          <button id="btn-pause-exit" type="button" class="btn-ghost btn-danger">🏠 Salir al Menú</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE AJUSTES -->
+    <div id="modal-settings" class="modal-overlay z-top hidden">
+      <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-head">
+          <h3 id="settings-title">⚙️ AJUSTES</h3>
+          <button id="btn-close-settings" type="button" class="mg-close" aria-label="Cerrar ajustes">✕</button>
+        </div>
+
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>🎵 Volumen de música <strong id="set-music-val">70%</strong></span>
+            <input id="set-music-vol" type="range" min="0" max="100" value="70" />
+          </label>
+          <label class="setting-row">
+            <span>🔊 Volumen de efectos <strong id="set-sfx-val">85%</strong></span>
+            <input id="set-sfx-vol" type="range" min="0" max="100" value="85" />
+          </label>
+          <label class="setting-row inline">
+            <span>🎯 Dificultad predeterminada</span>
+            <select id="set-difficulty" class="lobby-level-select">
+              <option value="tranqui">🌱 Tranqui (+tiempo, más lento)</option>
+              <option value="normal">⛪ Normal (estándar)</option>
+              <option value="caos">🔥 Caos (-tiempo, más rápido)</option>
+            </select>
+          </label>
+          <label class="setting-row inline">
+            <span>📳 Sacudida de cámara</span>
+            <input id="set-shake" type="checkbox" checked class="setting-check" />
+          </label>
+          <label class="setting-row inline">
+            <span>🎮 Controles táctiles</span>
+            <select id="set-touch" class="lobby-level-select">
+              <option value="auto">Automático</option>
+              <option value="show">Mostrar siempre</option>
+              <option value="hide">Ocultar siempre</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="modal-actions between">
+          <button id="btn-reset-progress" type="button" class="btn-ghost btn-danger">🗑️ Borrar récords</button>
+          <button id="btn-save-settings" type="button" class="btn-primary btn-compact">LISTO ✓</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE GUÍA + PRÁCTICA -->
+    <div id="modal-guide" class="modal-overlay z-top hidden">
+      <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+        <div class="modal-head">
+          <h3 id="guide-title">📖 GUÍA DE LA BRIGADA</h3>
+          <button id="btn-close-guide" type="button" class="mg-close" aria-label="Cerrar guía">✕</button>
+        </div>
+
+        <div class="guide-tabs" role="tablist">
+          <button id="guide-tab-mg" type="button" class="guide-tab active" role="tab" aria-selected="true">🛠️ Los 6 Minijuegos</button>
+          <button id="guide-tab-team" type="button" class="guide-tab" role="tab" aria-selected="false">⛪ Equipo y Reglas</button>
+        </div>
+
+        <div id="guide-content" class="guide-content"></div>
+      </div>
+    </div>
+
+    <!-- MODAL DE LOGROS, RANGO Y ESTADÍSTICAS -->
+    <div id="modal-stats" class="modal-overlay z-top hidden">
+      <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+        <div class="modal-head">
+          <h3 id="stats-title">🏆 PROGRESO Y LOGROS</h3>
+          <button id="btn-close-stats" type="button" class="mg-close" aria-label="Cerrar logros">✕</button>
+        </div>
+
+        <div id="stats-rank-box" class="stats-rank-box"></div>
+        <div id="stats-summary" class="stats-summary"></div>
+        <div id="achievements-grid" class="achievements-grid"></div>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

@@ -169,11 +169,20 @@ export const LEVELS = [
   },
 ];
 
+export const DIFFICULTIES = {
+  tranqui: { id: "tranqui", label: "🌱 Tranqui", timeMult: 1.25, speedMult: 0.85 },
+  normal: { id: "normal", label: "⛪ Normal", timeMult: 1.0, speedMult: 1.0 },
+  caos: { id: "caos", label: "🔥 Caos", timeMult: 0.85, speedMult: 1.18 },
+};
+
 /**
- * Tiempo límite según cantidad de jugadores (solo da +15% de margen para minijuegos).
+ * Tiempo límite según cantidad de jugadores y dificultad
+ * (jugar solo da +15% de margen para minijuegos).
  */
-export function getTimeLimit(level, playerCount = 1) {
-  return playerCount <= 1 ? Math.round(level.timeLimit * 1.15) : level.timeLimit;
+export function getTimeLimit(level, playerCount = 1, difficulty = "normal") {
+  const diffMult = DIFFICULTIES[difficulty]?.timeMult || 1.0;
+  const soloMult = playerCount <= 1 ? 1.15 : 1.0;
+  return Math.max(30, Math.round(level.timeLimit * soloMult * diffMult));
 }
 
 /**
@@ -188,24 +197,36 @@ export function getStarRating(level, timeRemaining, timeLimit = level.timeLimit)
   return 1;
 }
 
-// ===================== PROGRESO PERSISTENTE (localStorage) =====================
+// ===================== PROGRESO, AJUSTES Y LOGROS (localStorage) =====================
 const STORAGE_KEY = "brigada_servicio_progress_v1";
+const SETTINGS_KEY = "brigada_settings_v1";
+const STATS_KEY = "brigada_stats_v1";
 
-function safeRead() {
+function storageRef() {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    return typeof window !== "undefined" ? window.localStorage : globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function safeReadKey(key) {
+  try {
+    const ls = storageRef();
+    const raw = ls ? ls.getItem(key) : null;
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
-    // Safari en modo privado o JSON corrupto: seguimos sin progreso guardado
     return {};
   }
 }
 
-function safeWrite(data) {
+function safeWriteKey(key, data) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const ls = storageRef();
+    if (!ls) return false;
+    ls.setItem(key, JSON.stringify(data));
     return true;
   } catch {
     return false;
@@ -214,7 +235,7 @@ function safeWrite(data) {
 
 /** Devuelve { stars, bestTime } de una iglesia (bestTime en segundos usados, o null). */
 export function getLevelRecord(levelId) {
-  const data = safeRead();
+  const data = safeReadKey(STORAGE_KEY);
   const rec = data[String(levelId)];
   return {
     stars: rec && Number.isFinite(rec.stars) ? rec.stars : 0,
@@ -232,7 +253,7 @@ export function getTotalStars() {
  * @returns {{ record: {stars:number,bestTime:number}, newBestTime: boolean, newBestStars: boolean }}
  */
 export function saveLevelResult(levelId, stars, timeUsed) {
-  const data = safeRead();
+  const data = safeReadKey(STORAGE_KEY);
   const key = String(levelId);
   const prev = data[key] || { stars: 0, bestTime: null };
   const roundedTime = Math.max(0, Math.round(timeUsed * 10) / 10);
@@ -245,15 +266,130 @@ export function saveLevelResult(levelId, stars, timeUsed) {
     bestTime: newBestTime ? roundedTime : prev.bestTime,
   };
   data[key] = record;
-  safeWrite(data);
+  safeWriteKey(STORAGE_KEY, data);
 
   return { record, newBestTime, newBestStars };
 }
 
-/** Borra todo el progreso guardado (útil para QA). */
+const DEFAULT_SETTINGS = {
+  musicVolume: 0.7,
+  sfxVolume: 0.85,
+  difficulty: "normal",
+  screenShake: true,
+  touchMode: "auto",
+};
+
+export function getSettings() {
+  const raw = safeReadKey(SETTINGS_KEY);
+  return {
+    musicVolume: Number.isFinite(raw.musicVolume) ? Math.min(1, Math.max(0, raw.musicVolume)) : DEFAULT_SETTINGS.musicVolume,
+    sfxVolume: Number.isFinite(raw.sfxVolume) ? Math.min(1, Math.max(0, raw.sfxVolume)) : DEFAULT_SETTINGS.sfxVolume,
+    difficulty: DIFFICULTIES[raw.difficulty] ? raw.difficulty : DEFAULT_SETTINGS.difficulty,
+    screenShake: typeof raw.screenShake === "boolean" ? raw.screenShake : DEFAULT_SETTINGS.screenShake,
+    touchMode: ["auto", "show", "hide"].includes(raw.touchMode) ? raw.touchMode : DEFAULT_SETTINGS.touchMode,
+  };
+}
+
+export function saveSettings(partial) {
+  const merged = { ...getSettings(), ...(partial || {}) };
+  safeWriteKey(SETTINGS_KEY, merged);
+  return merged;
+}
+
+export const ACHIEVEMENTS = [
+  { id: "primer_servicio", icon: "⛪", title: "Primer Domingo", desc: "Completá tu primera iglesia a tiempo." },
+  { id: "matero", icon: "🧉", title: "Alma Matera", desc: "Cebá 5 mates para la brigada." },
+  { id: "especialista", icon: "⚡", title: "En mi salsa", desc: "Completá 5 tareas de tu propia especialidad." },
+  { id: "luz_lista", icon: "💡", title: "Hágase la luz", desc: "Restaurá la electricidad durante un apagón." },
+  { id: "velocista", icon: "⭐⭐⭐", title: "Antes del sermón", desc: "Obtené 3 estrellas en cualquier iglesia." },
+  { id: "capitan_todas", icon: "👑", title: "Brigada Completa", desc: "Conseguí las 12 estrellas en las 4 iglesias." },
+];
+
+function emptyStats() {
+  return {
+    gamesWon: 0,
+    totalFixes: 0,
+    specFixes: 0,
+    matesServed: 0,
+    blackoutsFixed: 0,
+    byType: {},
+    unlocked: {},
+  };
+}
+
+export function getStats() {
+  const raw = safeReadKey(STATS_KEY);
+  const base = emptyStats();
+  return {
+    gamesWon: Number.isFinite(raw.gamesWon) ? raw.gamesWon : base.gamesWon,
+    totalFixes: Number.isFinite(raw.totalFixes) ? raw.totalFixes : base.totalFixes,
+    specFixes: Number.isFinite(raw.specFixes) ? raw.specFixes : base.specFixes,
+    matesServed: Number.isFinite(raw.matesServed) ? raw.matesServed : base.matesServed,
+    blackoutsFixed: Number.isFinite(raw.blackoutsFixed) ? raw.blackoutsFixed : base.blackoutsFixed,
+    byType: raw.byType && typeof raw.byType === "object" ? { ...raw.byType } : {},
+    unlocked: raw.unlocked && typeof raw.unlocked === "object" ? { ...raw.unlocked } : {},
+  };
+}
+
+export function recordStatEvent({
+  type = null,
+  isSpec = false,
+  restoredLight = false,
+  wonLevel = false,
+  stars = 0,
+  totalStars = null,
+} = {}) {
+  const st = getStats();
+  if (type === "mesa_mate") {
+    st.matesServed += 1;
+    st.byType[type] = (st.byType[type] || 0) + 1;
+  } else if (type) {
+    st.totalFixes += 1;
+    st.byType[type] = (st.byType[type] || 0) + 1;
+    if (isSpec) st.specFixes += 1;
+    if (restoredLight) st.blackoutsFixed += 1;
+  }
+  if (wonLevel) {
+    st.gamesWon += 1;
+  }
+
+  const allStars = totalStars != null ? totalStars : getTotalStars();
+  const checks = {
+    primer_servicio: st.gamesWon >= 1 || allStars >= 1,
+    matero: st.matesServed >= 5,
+    especialista: st.specFixes >= 5,
+    luz_lista: st.blackoutsFixed >= 1,
+    velocista: stars >= 3,
+    capitan_todas: allStars >= LEVELS.length * 3,
+  };
+
+  const newlyUnlocked = [];
+  for (const ach of ACHIEVEMENTS) {
+    if (checks[ach.id] && !st.unlocked[ach.id]) {
+      st.unlocked[ach.id] = Date.now();
+      newlyUnlocked.push(ach);
+    }
+  }
+
+  safeWriteKey(STATS_KEY, st);
+  return { stats: st, newlyUnlocked };
+}
+
+export function getBrigadeRank(totalStars = getTotalStars(), stats = getStats()) {
+  if (totalStars >= LEVELS.length * 3) return { icon: "👑", title: "Leyenda del Domingo" };
+  if (totalStars >= 9 || stats.totalFixes >= 25) return { icon: "⚡", title: "Capitán de Brigada" };
+  if (totalStars >= 5 || stats.totalFixes >= 12) return { icon: "🛠️", title: "Maestro de Obra" };
+  if (totalStars >= 2 || stats.totalFixes >= 3) return { icon: "🧹", title: "Servidor Fiel" };
+  return { icon: "🌱", title: "Nuevo en el Grupo" };
+}
+
+/** Borra todo el progreso y estadísticas guardadas. */
 export function resetProgress() {
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    const ls = storageRef();
+    if (!ls) return;
+    ls.removeItem(STORAGE_KEY);
+    ls.removeItem(STATS_KEY);
   } catch {
     /* sin acceso a storage */
   }

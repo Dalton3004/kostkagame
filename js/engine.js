@@ -1,4 +1,4 @@
-import { TILE_CODES, getStarRating, getTimeLimit } from "./levels.js";
+import { TILE_CODES, DIFFICULTIES, getStarRating, getTimeLimit } from "./levels.js";
 import { ChurchObject, ParticleFX, FloatingText, Player, PLAYER_COLORS } from "./entities.js";
 
 const PREFERS_REDUCED_MOTION =
@@ -58,6 +58,8 @@ export class SoundFX {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.musicVolume = 0.7;
+    this.sfxVolume = 0.85;
     this.musicInterval = null;
     this.noteIndex = 0;
     this.primed = false;
@@ -75,6 +77,11 @@ export class SoundFX {
         this.ctx.resume().catch(() => {});
       }
     });
+  }
+
+  setVolumes({ musicVolume, sfxVolume } = {}) {
+    if (Number.isFinite(musicVolume)) this.musicVolume = Math.max(0, Math.min(1, musicVolume));
+    if (Number.isFinite(sfxVolume)) this.sfxVolume = Math.max(0, Math.min(1, sfxVolume));
   }
 
   installUnlockListeners() {
@@ -162,8 +169,11 @@ export class SoundFX {
     return this.muted;
   }
 
-  tone(freq, duration, type = "square", gainVal = 0.08, delay = 0) {
+  tone(freq, duration, type = "square", gainVal = 0.08, delay = 0, isMusic = false) {
     if (this.muted || !this.ready) return;
+    const vol = isMusic ? this.musicVolume : this.sfxVolume;
+    const scaled = gainVal * vol;
+    if (scaled <= 0.0005) return;
 
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
@@ -171,8 +181,8 @@ export class SoundFX {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
 
-    gain.gain.setValueAtTime(gainVal, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    gain.gain.setValueAtTime(scaled, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + duration);
 
     osc.connect(gain);
     gain.connect(this.ctx.destination);
@@ -208,6 +218,11 @@ export class SoundFX {
   playJoin() {
     this.tone(587.33, 0.08, "triangle", 0.07, 0);
     this.tone(880, 0.12, "triangle", 0.08, 0.07);
+  }
+
+  playEmote() {
+    this.tone(783.99, 0.06, "sine", 0.06, 0);
+    this.tone(1046.5, 0.08, "sine", 0.06, 0.05);
   }
 
   playComplete() {
@@ -263,7 +278,7 @@ export class SoundFX {
     this.musicInterval = setInterval(() => {
       if (!this.muted && this.ready) {
         const freq = melody[this.noteIndex % melody.length];
-        this.tone(freq, 0.16, "triangle", 0.025);
+        this.tone(freq, 0.16, "triangle", 0.035, 0, true);
         this.noteIndex++;
       }
     }, 280);
@@ -455,6 +470,11 @@ export class InputHandler {
       actionP: jp.has("Space") || jp.has("KeyE") || jp.has("Enter") || jp.has("TouchAction"),
       actionR: this.justReleasedAction,
       escP: jp.has("Escape"),
+      pauseP: jp.has("KeyP") || jp.has("Escape"),
+      emote1P: jp.has("Digit1") || jp.has("Numpad1"),
+      emote2P: jp.has("Digit2") || jp.has("Numpad2"),
+      emote3P: jp.has("Digit3") || jp.has("Numpad3"),
+      emote4P: jp.has("Digit4") || jp.has("Numpad4"),
     };
     this.justPressed.clear();
     this.justReleasedAction = false;
@@ -465,6 +485,13 @@ export class InputHandler {
     return this.snapshot();
   }
 }
+
+export const EMOTES = {
+  1: "🆘 ¡Ayuda acá!",
+  2: "⚡ ¡Yo me encargo!",
+  3: "🧉 ¡Hora del mate!",
+  4: "🙌 ¡Vamos equipo!",
+};
 
 export class GameEngine {
   constructor({ canvas, sheet, config, input, soundFX, minigames, ui }) {
@@ -507,11 +534,14 @@ export class GameEngine {
     this.mapCtx = this.mapCanvas.getContext("2d");
 
     this.running = false;
+    this.paused = false;
     this.lastTime = 0;
     this.rafId = null;
     this.time = 0;
 
     this.level = null;
+    this.difficulty = "normal";
+    this.screenShakeEnabled = true;
     this.timeLimit = 110;
     this.timeRemaining = 0;
     this.players = [];
@@ -568,14 +598,16 @@ export class GameEngine {
     };
   }
 
-  startLevel({ level, roster, selfId = "local", session = null }) {
+  startLevel({ level, roster, selfId = "local", session = null, difficulty = "normal" }) {
     this.stop();
     this.level = level;
     this.session = session;
     this.selfId = selfId;
     this.isHost = !session || session.isHost;
+    this.difficulty = DIFFICULTIES[difficulty] ? difficulty : "normal";
+    this.paused = false;
 
-    this.timeLimit = getTimeLimit(level, roster.length);
+    this.timeLimit = getTimeLimit(level, roster.length, this.difficulty);
     this.timeRemaining = this.timeLimit;
     this.triggeredEvents.clear();
     this.particles = [];
@@ -675,6 +707,7 @@ export class GameEngine {
 
   stop() {
     this.running = false;
+    this.paused = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -685,7 +718,34 @@ export class GameEngine {
     this.pendingClaimTimer = 0;
     this.soundFX.stopMusic();
     if (this.ui.setActionHint) this.ui.setActionHint({ ready: false, verb: "" });
+    if (this.ui.onPauseChange) this.ui.onPauseChange(false);
     this.lastActionHint = "";
+  }
+
+  setSettings({ screenShake } = {}) {
+    if (typeof screenShake === "boolean") this.screenShakeEnabled = screenShake;
+  }
+
+  setPaused(val) {
+    if (!this.running) return;
+    this.paused = !!val;
+    this.input.releaseAll();
+    if (this.ui.onPauseChange) this.ui.onPauseChange(this.paused);
+  }
+
+  togglePause() {
+    this.setPaused(!this.paused);
+  }
+
+  sendEmote(code) {
+    if (!this.running || !this.localPlayer) return;
+    const text = EMOTES[Number(code)];
+    if (!text) return;
+    this.localPlayer.triggerEmote(text);
+    this.soundFX.playEmote();
+    if (this.session && this.session.online) {
+      this.session.sendGame({ k: "emote", c: Number(code) }, "all");
+    }
   }
 
   loop(now) {
@@ -701,8 +761,9 @@ export class GameEngine {
     }
   }
 
-  /** Sacudida de cámara corta. Respeta prefers-reduced-motion. */
+  /** Sacudida de cámara corta. Respeta configuración y prefers-reduced-motion. */
   shake(intensity = 8, duration = 0.35) {
+    if (!this.screenShakeEnabled) return;
     const k = PREFERS_REDUCED_MOTION ? 0.25 : 1;
     if (intensity * k >= this.shakeIntensity * (this.shakeTime / (this.shakeDuration || 1))) {
       this.shakeIntensity = intensity * k;
@@ -791,12 +852,14 @@ export class GameEngine {
     const specialist = this.localPlayer.specialty === obj.type;
     const mate = this.localPlayer.mateBuffTimer > 0;
     const touch = this.input.lastInputType === "touch";
+    const speedMult = DIFFICULTIES[this.difficulty]?.speedMult || 1;
 
     this.minigames.open({
       type: obj.type,
       specialist,
       mate,
       touch,
+      speedMult,
       soundFX: this.soundFX,
       onProgress: (p) => {
         if (this.localPlayer) this.localPlayer.workProgress = p;
@@ -819,11 +882,13 @@ export class GameEngine {
       obj.triggerFixPulse();
       if (this.localPlayer) {
         this.localPlayer.mateBuffTimer = 15;
+        this.localPlayer.matesCount += 1;
         this.context.spawnFX("star", this.localPlayer.x + 32, this.localPlayer.y + 20);
         this.context.addFloatingText("🧉 ¡Mate cargado! +50% Vel.", this.localPlayer.x + 32, this.localPlayer.y - 8, "#4ade80");
       }
       this.soundFX.playMate();
       this.flashAlpha = 0.08;
+      if (this.ui.onTaskDone) this.ui.onTaskDone({ type: "mesa_mate", isSpec: false, restoredLight: false });
       return;
     }
 
@@ -898,6 +963,7 @@ export class GameEngine {
   }
 
   playFixEffects(obj, isSpec, who) {
+    if (who) who.fixesCount += 1;
     obj.triggerFixPulse();
     this.soundFX.playComplete();
     this.context.spawnFX("star", obj.centerX, obj.y + 24);
@@ -913,14 +979,20 @@ export class GameEngine {
     if (this.ui.pulseProgress) this.ui.pulseProgress();
     if (who && who.isLocal && navigator.vibrate) navigator.vibrate(18);
 
+    let restoredLight = false;
     if (obj.type === "panel_electrico") {
       const anyBrokenPanel = this.objects.some(
         (o) => o.type === "panel_electrico" && o.state === "broken"
       );
       if (!anyBrokenPanel && this.isBlackout) {
         this.isBlackout = false;
+        restoredLight = true;
         this.context.addFloatingText("💡 ¡Volvió la luz!", obj.centerX, obj.y - 20, "#fef08a");
       }
+    }
+
+    if (who && who.isLocal && this.ui.onTaskDone) {
+      this.ui.onTaskDone({ type: obj.type, isSpec: !!isSpec, restoredLight });
     }
   }
 
@@ -932,6 +1004,15 @@ export class GameEngine {
       case "p": {
         const p = this.playersById.get(from);
         if (p && !p.isLocal) p.applyRemote(d);
+        break;
+      }
+      case "emote": {
+        const p = this.playersById.get(from);
+        const txt = EMOTES[Number(d.c)];
+        if (p && txt) {
+          p.triggerEmote(txt);
+          this.soundFX.playEmote();
+        }
         break;
       }
       case "claim": {
@@ -1035,7 +1116,6 @@ export class GameEngine {
         } else {
           const lockUntil = this.pendingFix.get(i);
           if (lockUntil && now < lockUntil && !fixedFlag) {
-            // Ignoramos temporalmente un snapshot viejo que aún no procesó nuestro fix
             continue;
           }
           if (fixedFlag) this.pendingFix.delete(i);
@@ -1060,6 +1140,35 @@ export class GameEngine {
 
   // ===================== BUCLE PRINCIPAL =====================
   update(dt) {
+    const practicing = !!(this.ui.isPracticeOpen && this.ui.isPracticeOpen());
+    const blocking = !!(this.ui.isModalBlocking && this.ui.isModalBlocking());
+
+    // En modo offline, si está pausado y hay práctica o modal encima, no consumir input
+    if (this.paused && (!this.session || !this.session.online) && (practicing || blocking)) {
+      return;
+    }
+
+    const snap = practicing
+      ? { dx: 0, dy: 0, left: false, right: false, up: false, down: false, action: false, leftP: false, rightP: false, upP: false, downP: false, actionP: false, actionR: false, escP: false, pauseP: false }
+      : this.input.snapshot();
+
+    if (snap.pauseP && !blocking && !(this.minigames && this.minigames.isOpen)) {
+      this.togglePause();
+      return;
+    }
+
+    // En modo offline, la pausa congela el juego hasta reanudar
+    if (this.paused && (!this.session || !this.session.online)) {
+      return;
+    }
+
+    if (!this.paused) {
+      if (snap.emote1P) this.sendEmote(1);
+      else if (snap.emote2P) this.sendEmote(2);
+      else if (snap.emote3P) this.sendEmote(3);
+      else if (snap.emote4P) this.sendEmote(4);
+    }
+
     this.time += dt;
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
 
@@ -1094,10 +1203,12 @@ export class GameEngine {
 
     for (const obj of this.objects) obj.update(dt);
 
-    const snap = this.input.snapshot();
+    const activeControls = this.paused
+      ? { dx: 0, dy: 0, left: false, right: false, up: false, down: false, action: false, leftP: false, rightP: false, upP: false, downP: false, actionP: false, actionR: false, escP: false }
+      : snap;
 
     if (this.localPlayer) {
-      this.localPlayer.updateLocal(dt, snap, this.context);
+      this.localPlayer.updateLocal(dt, activeControls, this.context);
     }
     for (const p of this.players) {
       if (!p.isLocal) p.updateRemote(dt);
@@ -1118,9 +1229,9 @@ export class GameEngine {
         }
         this.activeObjectIdx = null;
       } else {
-        this.minigames.update(dt, snap);
+        this.minigames.update(dt, activeControls);
       }
-    } else if (snap.actionP && this.localPlayer && this.localPlayer.nearbyTarget) {
+    } else if (activeControls.actionP && this.localPlayer && this.localPlayer.nearbyTarget) {
       this.requestInteract(this.localPlayer.nearbyTarget);
     }
 
@@ -1214,11 +1325,29 @@ export class GameEngine {
     const tasks = this.objects.filter((o) => o.type !== "mesa_mate");
     const completed = tasks.filter((o) => o.state === "fixed").length;
     const hasBuff = !!(this.localPlayer && this.localPlayer.mateBuffTimer > 0);
+
+    const byType = new Map();
+    for (const o of tasks) {
+      if (!byType.has(o.type)) {
+        byType.set(o.type, {
+          type: o.type,
+          icon: o.meta.icon || "🛠️",
+          name: o.meta.name,
+          remaining: 0,
+          total: 0,
+        });
+      }
+      const entry = byType.get(o.type);
+      entry.total += 1;
+      if (o.state !== "fixed") entry.remaining += 1;
+    }
+
     this.ui.updateHUD({
       timeRemaining: this.timeRemaining,
       completed,
       total: tasks.length,
       hasMateBuff: hasBuff,
+      taskBreakdown: [...byType.values()],
     });
   }
 
@@ -1244,6 +1373,16 @@ export class GameEngine {
   finishLevel(won, hostTimeRemaining = null) {
     if (!this.running) return;
     const tr = hostTimeRemaining != null ? hostTimeRemaining : this.timeRemaining;
+    const rosterStats = this.players.map((p) => ({
+      id: p.id,
+      name: p.customName,
+      color: p.color,
+      charId: p.charId,
+      fixes: p.fixesCount,
+      mates: p.matesCount,
+      isLocal: p.isLocal,
+    }));
+
     if (this.isHost && this.session && this.session.online) {
       this.session.sendGame({ k: "end", won: !!won, tr }, "all");
       this.session.endGame();
@@ -1258,6 +1397,7 @@ export class GameEngine {
         stars,
         timeRemaining: Math.ceil(tr),
         timeUsed: Math.max(0, this.timeLimit - tr),
+        rosterStats,
       });
     } else {
       this.soundFX.playBell();
@@ -1267,6 +1407,7 @@ export class GameEngine {
         stars: 0,
         timeRemaining: 0,
         timeUsed: this.timeLimit,
+        rosterStats,
       });
     }
   }

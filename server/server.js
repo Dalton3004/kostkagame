@@ -63,6 +63,16 @@ function serveStatic(req, res) {
     res.end("Bad request");
     return;
   }
+  if (pathname === "/api/rooms") {
+    const body = JSON.stringify({ rooms: listOpenRooms() });
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(req.method === "HEAD" ? undefined : body);
+    return;
+  }
   if (pathname.endsWith("/")) pathname += "index.html";
 
   // Bloquear segmentos ocultos (.git, .env, ...) y path traversal
@@ -375,10 +385,33 @@ function cleanCharId(id) {
   return /^[a-zA-Z0-9_-]{1,32}$/.test(s) ? s : null;
 }
 
+function cleanDifficulty(d) {
+  return d === "tranqui" || d === "caos" ? d : "normal";
+}
+
+function listOpenRooms() {
+  const out = [];
+  for (const r of rooms.values()) {
+    if (r.status === "lobby" && r.members.length < MAX_PLAYERS) {
+      const host = r.members.find((m) => m.pid === r.hostId) || r.members[0];
+      out.push({
+        code: r.code,
+        hostName: host ? host.name : "Servidor",
+        levelIdx: r.levelIdx,
+        difficulty: r.difficulty,
+        playerCount: r.members.length,
+        maxPlayers: MAX_PLAYERS,
+      });
+    }
+  }
+  return out;
+}
+
 class Room {
-  constructor(code, levelIdx) {
+  constructor(code, levelIdx, difficulty = "normal") {
     this.code = code;
     this.levelIdx = levelIdx;
+    this.difficulty = cleanDifficulty(difficulty);
     this.status = "lobby";
     this.members = []; // Client[] en orden de llegada
     this.hostId = null;
@@ -390,6 +423,7 @@ class Room {
       code: this.code,
       hostId: this.hostId,
       levelIdx: this.levelIdx,
+      difficulty: this.difficulty,
       status: this.status,
       players: this.members.map((m) => ({ id: m.pid, name: m.name, charId: m.charId })),
     };
@@ -453,11 +487,15 @@ class Client {
     const room = this.room;
 
     switch (m.t) {
+      case "list": {
+        this.conn.send({ t: "rooms", list: listOpenRooms() });
+        break;
+      }
       case "create": {
         if (room) room.remove(this);
         this.name = cleanName(m.name);
         this.charId = null;
-        const r = new Room(makeCode(), cleanLevel(m.levelIdx));
+        const r = new Room(makeCode(), cleanLevel(m.levelIdx), cleanDifficulty(m.difficulty));
         rooms.set(r.code, r);
         r.add(this);
         this.conn.send({ t: "joined", you: this.pid, code: r.code, room: r.snapshot() });
@@ -500,6 +538,12 @@ class Client {
       case "level": {
         if (!room || !this.isHost || room.status !== "lobby") return;
         room.levelIdx = cleanLevel(m.idx);
+        room.broadcastLobby();
+        break;
+      }
+      case "difficulty": {
+        if (!room || !this.isHost || room.status !== "lobby") return;
+        room.difficulty = cleanDifficulty(m.value);
         room.broadcastLobby();
         break;
       }

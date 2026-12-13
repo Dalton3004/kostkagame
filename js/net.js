@@ -73,11 +73,23 @@ export function clearInviteFromUrl() {
   }
 }
 
+/** Consulta las salas abiertas disponibles en el servidor (o [] si no hay servidor). */
+export async function fetchOpenRooms() {
+  try {
+    const res = await fetch("./api/rooms", { cache: "no-store" });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.rooms) ? data.rooms : [];
+  } catch {
+    return [];
+  }
+}
+
 // ----------------------------------------------------------------------------
 // Sesión local (1 jugador, sin red). Misma interfaz que OnlineSession.
 // ----------------------------------------------------------------------------
 export class LocalSession extends Emitter {
-  constructor(name, levelIdx = 0) {
+  constructor(name, levelIdx = 0, difficulty = "normal") {
     super();
     this.online = false;
     this.selfId = "local";
@@ -85,6 +97,7 @@ export class LocalSession extends Emitter {
       code: null,
       hostId: "local",
       levelIdx,
+      difficulty,
       status: "lobby",
       players: [{ id: "local", name, charId: null }],
     };
@@ -114,6 +127,11 @@ export class LocalSession extends Emitter {
 
   setLevel(idx) {
     this.room.levelIdx = idx;
+    this.emitLobby();
+  }
+
+  setDifficulty(value) {
+    this.room.difficulty = value || "normal";
     this.emitLobby();
   }
 
@@ -278,9 +296,9 @@ export class OnlineSession extends Emitter {
     });
   }
 
-  createRoom(name, levelIdx) {
+  createRoom(name, levelIdx, difficulty = "normal") {
     const p = this.awaitJoin();
-    this.send({ t: "create", name, levelIdx });
+    this.send({ t: "create", name, levelIdx, difficulty });
     return p;
   }
 
@@ -300,6 +318,10 @@ export class OnlineSession extends Emitter {
 
   setLevel(idx) {
     this.send({ t: "level", idx });
+  }
+
+  setDifficulty(value) {
+    this.send({ t: "difficulty", value });
   }
 
   start(levelIdx) {

@@ -1592,7 +1592,7 @@ button:focus-visible,
   bottom: calc(18px + var(--safe-b));
   left: 50%;
   transform: translateX(-50%);
-  z-index: 80;
+  z-index: 90;
   background: rgba(20, 17, 31, 0.95);
   border: 2px solid var(--accent-gold);
   color: #fff;
@@ -1604,6 +1604,475 @@ button:focus-visible,
   max-width: calc(100vw - 28px);
   text-align: center;
   pointer-events: none;
+}
+
+/* ==================== ETAPA 4: MENÚS, SALAS ABIERTAS, PAUSA, GUÍA, LOGROS ==================== */
+.menu-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rank-chip {
+  background: rgba(250, 204, 21, 0.14);
+  border: 2px solid rgba(250, 204, 21, 0.45);
+  color: #fef08a;
+  font-size: 0.78rem;
+  font-weight: 900;
+  padding: 5px 11px;
+  border-radius: 999px;
+}
+
+.menu-nav-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-mini {
+  background: var(--bg-card);
+  border: 2px solid var(--border-pixel);
+  color: var(--text-main);
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-mini:hover {
+  border-color: var(--accent-gold);
+}
+
+/* Salas abiertas en el menú */
+.open-rooms-box {
+  background: rgba(15, 12, 26, 0.55);
+  border: 2px solid rgba(56, 189, 248, 0.45);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.open-rooms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #bae6fd;
+}
+
+.open-rooms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.open-room-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg-card);
+  border: 2px solid var(--border-pixel);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 0.82rem;
+}
+
+.open-room-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.open-room-meta strong {
+  color: #fff;
+}
+
+.open-room-meta small {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.lobby-diff-badge {
+  background: rgba(250, 204, 21, 0.14);
+  border: 2px solid rgba(250, 204, 21, 0.45);
+  color: #fef08a;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 900;
+}
+
+/* HUD: chips por tipo de tarea y barra de emotes */
+.hud-task-chips {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.task-chip {
+  font-size: 0.68rem;
+  font-weight: 900;
+  background: rgba(15, 12, 26, 0.7);
+  border: 1px solid var(--border-pixel);
+  color: #f8fafc;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-chip.done {
+  opacity: 0.45;
+  border-color: rgba(34, 197, 94, 0.55);
+  color: #86efac;
+  text-decoration: line-through;
+}
+
+.hud-emote-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  z-index: 10;
+  flex-shrink: 0;
+}
+
+.emote-btn {
+  background: rgba(33, 28, 51, 0.9);
+  border: 2px solid var(--border-pixel);
+  color: #fff;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.85rem;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.emote-btn:hover {
+  border-color: var(--accent-gold);
+}
+
+.emote-btn small {
+  font-size: 0.65rem;
+  color: var(--text-muted);
+}
+
+/* Práctica desde la guía por encima de modales */
+.mg-overlay.practice-front {
+  z-index: 70;
+}
+
+/* Modales de Pausa, Ajustes, Guía y Logros */
+.modal-overlay.z-pause { z-index: 55; }
+.modal-overlay.z-top { z-index: 62; }
+
+.modal-card.modal-compact {
+  max-width: 380px;
+}
+
+.modal-card.modal-wide {
+  max-width: 620px;
+  text-align: left;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.modal-actions.between {
+  justify-content: space-between;
+}
+
+.btn-danger {
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
+}
+
+.btn-danger:hover {
+  border-color: var(--accent-red);
+}
+
+.pause-info {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.14);
+  border: 2px solid rgba(56, 189, 248, 0.4);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-card);
+  border: 2px solid var(--border-pixel);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.setting-row.inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.setting-row span strong {
+  color: var(--accent-gold);
+  margin-left: 6px;
+}
+
+.setting-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent-gold);
+}
+
+.setting-check {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent-gold);
+}
+
+/* Guía + modo práctica */
+.guide-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.guide-tab {
+  flex: 1;
+  background: var(--bg-dark);
+  border: 2px solid var(--border-pixel);
+  color: var(--text-muted);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-weight: 900;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.guide-tab.active {
+  background: var(--accent-blue);
+  border-color: #bae6fd;
+  color: #082f49;
+}
+
+.guide-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.guide-mg-grid,
+.guide-team-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.guide-mg-card,
+.guide-team-card {
+  background: var(--bg-card);
+  border: 2px solid var(--border-pixel);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-mg-card strong,
+.guide-team-card strong {
+  color: var(--accent-gold);
+  font-size: 0.9rem;
+}
+
+.guide-mg-card p,
+.guide-team-card p {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+/* Logros y rango */
+.stats-rank-box {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(56, 189, 248, 0.14));
+  border: 2px solid var(--accent-gold);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stats-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stat-pill {
+  background: var(--bg-card);
+  border: 2px solid var(--border-pixel);
+  border-radius: 10px;
+  padding: 8px;
+  text-align: center;
+}
+
+.stat-pill strong {
+  display: block;
+  font-size: 1.05rem;
+  color: var(--accent-gold);
+}
+
+.stat-pill small {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-weight: 800;
+}
+
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 44vh;
+  overflow-y: auto;
+}
+
+.ach-card {
+  background: rgba(34, 197, 94, 0.14);
+  border: 2px solid var(--accent-green);
+  border-radius: 12px;
+  padding: 9px 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ach-card.locked {
+  background: var(--bg-card);
+  border-color: var(--border-pixel);
+  opacity: 0.58;
+}
+
+.ach-icon {
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+
+.ach-card strong {
+  display: block;
+  font-size: 0.84rem;
+  color: #fff;
+}
+
+.ach-card small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* MVP en Modal Resultado */
+.result-mvp {
+  background: rgba(15, 12, 26, 0.55);
+  border: 2px solid var(--border-pixel);
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.result-mvp-head {
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: var(--accent-gold);
+  letter-spacing: 0.5px;
+}
+
+.mvp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mvp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 3px 6px;
+  border-radius: 8px;
+}
+
+.mvp-row.mvp-winner {
+  background: rgba(250, 204, 21, 0.14);
+}
+
+@media (max-width: 640px) {
+  .guide-mg-grid,
+  .guide-team-grid,
+  .achievements-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hud-emote-bar {
+    gap: 4px;
+  }
+  .emote-btn {
+    padding: 3px 8px;
+    font-size: 0.8rem;
+  }
+  .emote-btn small {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .hud-task-chips,
+  .hud-emote-bar {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
