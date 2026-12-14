@@ -357,7 +357,8 @@ async function init() {
 
       const tag = document.createElement("span");
       tag.className = "level-tag";
-      tag.textContent = `IGLESIA ${lvl.id}`;
+      const numPhases = Array.isArray(lvl.phases) ? lvl.phases.length : 1;
+      tag.textContent = `IGLESIA ${lvl.id} · ${numPhases} ${numPhases === 1 ? "FASE" : "FASES"}`;
 
       const name = document.createElement("strong");
       name.className = "level-name";
@@ -689,6 +690,7 @@ async function init() {
   const buffEl = document.getElementById("hud-buff");
   const scoreEl = document.getElementById("hud-score");
   const comboEl = document.getElementById("hud-combo");
+  const levelTagEl = document.getElementById("hud-level-tag");
   const hudRoomEl = document.getElementById("hud-room");
   const eventBannerEl = document.getElementById("hud-event-banner");
   const modalEl = document.getElementById("modal-result");
@@ -712,6 +714,7 @@ async function init() {
     combo: -1,
     dashReady: null,
     chipsKey: "",
+    phaseKey: "",
   };
 
   const uiBridge = {
@@ -739,7 +742,28 @@ async function init() {
       const { newlyUnlocked } = recordStatEvent({ type, isSpec, restoredLight });
       showUnlockedAchievements(newlyUnlocked);
     },
-    updateHUD({ timeRemaining, completed, total, hasMateBuff, dashReady, score = 0, combo = 1, taskBreakdown }) {
+    updateHUD({
+      timeRemaining,
+      completed,
+      total,
+      phaseIdx = 1,
+      phaseTotal = 1,
+      phaseName = "",
+      hasMateBuff,
+      dashReady,
+      dashCooldownRatio = 1,
+      score = 0,
+      combo = 1,
+      taskBreakdown,
+    }) {
+      const lvl = LEVELS[currentLevelIdx];
+      const pKey = `${lvl ? lvl.id : 1}|${phaseIdx}|${phaseTotal}|${phaseName}`;
+      if (levelTagEl && pKey !== hudCache.phaseKey) {
+        hudCache.phaseKey = pKey;
+        levelTagEl.textContent = phaseName
+          ? `IGLESIA ${lvl ? lvl.id : 1}/${LEVELS.length} · FASE ${phaseIdx}/${phaseTotal}: ${phaseName}`
+          : `IGLESIA ${lvl ? lvl.id : 1}/${LEVELS.length} · FASE ${phaseIdx}/${phaseTotal}`;
+      }
       const t = formatTime(timeRemaining);
       if (t !== hudCache.time) {
         hudCache.time = t;
@@ -776,9 +800,16 @@ async function init() {
         if (cb > 1) comboEl.textContent = `🔥 x${cb}`;
       }
       const dr = !!dashReady;
-      if (dashBtnEl && dr !== hudCache.dashReady) {
-        hudCache.dashReady = dr;
-        dashBtnEl.classList.toggle("ready", dr);
+      const dpct = Math.max(0, Math.min(100, Math.round((dashCooldownRatio ?? (dr ? 1 : 0)) * 100)));
+      if (dashBtnEl) {
+        if (dr !== hudCache.dashReady) {
+          hudCache.dashReady = dr;
+          dashBtnEl.classList.toggle("ready", dr);
+        }
+        if (dpct !== hudCache.dashPct) {
+          hudCache.dashPct = dpct;
+          dashBtnEl.style.setProperty("--dash-pct", `${dpct}%`);
+        }
       }
       if (Array.isArray(taskBreakdown)) {
         const key = taskBreakdown.map((c) => `${c.type}:${c.remaining}/${c.total}`).join("|");
@@ -1561,6 +1592,31 @@ async function init() {
     }
     syncTouchClass();
   });
+
+  const fullscreenBtn = document.getElementById("btn-fullscreen");
+  const rotateFsBtn = document.getElementById("btn-rotate-fs");
+  async function toggleFullscreenLandscape() {
+    soundFX.ensureContext();
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => document.documentElement.requestFullscreen());
+        if (window.screen && window.screen.orientation && window.screen.orientation.lock) {
+          window.screen.orientation.lock("landscape").catch(() => {});
+        }
+      } else if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      /* fullscreen o bloqueo de orientación no soportado en este navegador */
+    }
+  }
+  if (fullscreenBtn) fullscreenBtn.addEventListener("click", toggleFullscreenLandscape);
+  if (rotateFsBtn) rotateFsBtn.addEventListener("click", toggleFullscreenLandscape);
+  document.addEventListener("fullscreenchange", () => {
+    if (fullscreenBtn) fullscreenBtn.textContent = document.fullscreenElement ? "🗗" : "⛶";
+    syncTouchClass();
+  });
+
   window.addEventListener("resize", syncTouchClass);
   window.addEventListener("orientationchange", syncTouchClass);
   syncTouchClass();

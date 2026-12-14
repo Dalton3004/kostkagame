@@ -182,7 +182,7 @@
           <button id="btn-back-menu" type="button" class="hud-icon-btn" title="Salir de la partida" aria-label="Salir de la partida">🏠</button>
           <div id="hud-room" class="hud-room hidden">SALA ----</div>
           <div class="hud-level">
-            <span id="hud-level-tag">IGLESIA 1/4</span>
+            <span id="hud-level-tag">IGLESIA 1/6</span>
             <strong id="hud-level-name">Capilla San José</strong>
           </div>
         </div>
@@ -204,24 +204,30 @@
           <div id="hud-combo" class="hud-combo hidden" aria-live="polite">🔥 x2</div>
           <div id="hud-score" class="hud-score" title="Puntaje arcade del equipo">0 pts</div>
           <div id="hud-buff" class="hud-buff hidden">🧉 Mate +50%</div>
-          <div id="hud-timer" class="hud-timer" role="timer" aria-live="off">01:50</div>
+          <div id="hud-timer" class="hud-timer" role="timer" aria-live="off">02:30</div>
           <button id="btn-pause" type="button" class="hud-icon-btn" title="Pausa y Menú (P / Esc)" aria-label="Pausa y Menú">⏸️</button>
           <button id="btn-toggle-touch" type="button" class="hud-icon-btn" title="Mostrar/ocultar controles táctiles" aria-label="Mostrar u ocultar controles táctiles">🎮</button>
           <button id="btn-mute" type="button" class="hud-icon-btn" title="Silenciar/Activar audio" aria-label="Silenciar o activar audio" aria-pressed="false">🔊</button>
+          <button id="btn-fullscreen" type="button" class="hud-icon-btn" title="Pantalla completa / Modo horizontal" aria-label="Pantalla completa">⛶</button>
         </div>
       </header>
 
       <div id="hud-event-banner" class="event-banner hidden" role="status"></div>
 
-      <div id="hud-emote-bar" class="hud-emote-bar" aria-label="Avisos rápidos para el equipo">
-        <button type="button" class="emote-btn" data-emote="1" title="1 · ¡Ayuda acá!">🆘 <small>1</small></button>
-        <button type="button" class="emote-btn" data-emote="2" title="2 · ¡Yo me encargo!">⚡ <small>2</small></button>
-        <button type="button" class="emote-btn" data-emote="3" title="3 · ¡Hora del mate!">🧉 <small>3</small></button>
-        <button type="button" class="emote-btn" data-emote="4" title="4 · ¡Vamos equipo!">🙌 <small>4</small></button>
+      <div id="hud-emote-bar" class="hud-emote-bar" aria-label="Órdenes rápidas y avisos para el equipo">
+        <button type="button" class="emote-btn" data-emote="1" title="1 · ¡Ayuda acá!"><span>🆘</span><b>Ayuda</b><small>1</small></button>
+        <button type="button" class="emote-btn" data-emote="2" title="2 · ¡Yo me encargo!"><span>⚡</span><b>Mío</b><small>2</small></button>
+        <button type="button" class="emote-btn" data-emote="3" title="3 · ¡Hora del mate!"><span>🧉</span><b>Mate</b><small>3</small></button>
+        <button type="button" class="emote-btn" data-emote="4" title="4 · ¡Vamos equipo!"><span>🙌</span><b>Ánimo</b><small>4</small></button>
+      </div>
+
+      <div id="orientation-tip" class="orientation-tip">
+        <span>📱 Mapa panorámico: girá el celu en horizontal</span>
+        <button id="btn-rotate-fs" type="button" class="btn-mini">⛶ Horizontal</button>
       </div>
 
       <div class="canvas-stage">
-        <canvas id="game-canvas" width="960" height="704"></canvas>
+        <canvas id="game-canvas" width="1152" height="768"></canvas>
       </div>
 
       <!-- CONTROLES TÁCTILES PARA CELULAR -->

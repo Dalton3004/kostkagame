@@ -571,11 +571,20 @@ export class GameEngine {
       lctx.fillRect(0, 0, r * 2, r * 2);
     }
 
-    // Mapa estático pre-renderizado al iniciar cada nivel
+    // Mapa estático pre-renderizado al iniciar cada nivel + cache visual arquitectónica
     this.mapCanvas = document.createElement("canvas");
     this.mapCanvas.width = canvas.width;
     this.mapCanvas.height = canvas.height;
     this.mapCtx = this.mapCanvas.getContext("2d");
+    this.windowTiles = [];
+    this.altarTiles = [];
+    this.ambientMotes = Array.from({ length: 18 }, (_, i) => ({
+      x: ((i * 197 + 73) % Math.max(200, canvas.width - 128)) + 64,
+      y: ((i * 131 + 59) % Math.max(200, canvas.height - 128)) + 64,
+      r: 1.4 + (i % 3) * 0.7,
+      speed: 8 + (i % 4) * 4,
+      phase: i * 0.7,
+    }));
 
     this.running = false;
     this.paused = false;
@@ -586,7 +595,7 @@ export class GameEngine {
     this.level = null;
     this.difficulty = "normal";
     this.screenShakeEnabled = true;
-    this.timeLimit = 110;
+    this.timeLimit = 150;
     this.timeRemaining = 0;
     this.players = [];
     this.playersById = new Map();
@@ -616,6 +625,11 @@ export class GameEngine {
     this.nextUrgentTimer = 16;
     this.pings = [];
     this.botMateCooldown = 0;
+    this.phases = [];
+    this.phaseIdx = 0;
+    this.currentPhase = null;
+    this.completedPriorTasks = 0;
+    this.totalChurchTasks = 0;
 
     // Estado de minijuegos y red
     this.activeObjectIdx = null;
@@ -672,21 +686,32 @@ export class GameEngine {
     this.difficulty = DIFFICULTIES[difficulty] ? difficulty : "normal";
     this.paused = false;
 
+    this.phases =
+      Array.isArray(level.phases) && level.phases.length > 0
+        ? level.phases
+        : [
+            {
+              name: level.name || "Nave Principal",
+              theme: "interior",
+              map: level.map,
+              spawns: level.spawns,
+              objects: level.objects,
+              chaosEvents: level.chaosEvents || [],
+            },
+          ];
+    this.phaseIdx = 0;
+    this.currentPhase = this.phases[0];
+    this.completedPriorTasks = 0;
+    this.totalChurchTasks = this.phases.reduce(
+      (sum, ph) => sum + (ph.objects || []).filter((o) => o.type !== "mesa_mate").length,
+      0
+    );
+
     this.timeLimit = getTimeLimit(level, roster.length, this.difficulty);
     this.timeRemaining = this.timeLimit;
-    this.triggeredEvents.clear();
-    this.powerups = [];
-    this.nextPowerupTimer = 14;
     this.nextPowerupId = 1;
-    this.nextUrgentTimer = 16;
-    this.pings = [];
     this.botMateCooldown = 0;
-    this.particles = [];
-    this.floatingTexts = [];
     this.bannerTimer = 0;
-    this.isBlackout = false;
-    this.blackoutAlpha = 0;
-    this.blackoutFlicker = 0;
     this.score = 0;
     this.combo = 1;
     this.maxCombo = 1;
@@ -694,12 +719,6 @@ export class GameEngine {
     this.shakeTime = 0;
     this.flashAlpha = 0;
     this.time = 0;
-    this.lastActionHint = "";
-
-    this.activeObjectIdx = null;
-    this.pendingClaimIdx = null;
-    this.pendingClaimTimer = 0;
-    this.pendingFix.clear();
     this.posSendTimer = 0;
     this.stateSendTimer = 0;
     this.stateDirty = false;
@@ -710,14 +729,11 @@ export class GameEngine {
     this.ui.hideResultModal();
 
     const tileSize = this.config.tileSize;
-    this.objects = level.objects.map(
-      (o) => new ChurchObject(o.type, o.col, o.row, o.state, tileSize, this.config.objects[o.type])
-    );
-
+    const initSpawns = this.currentPhase.spawns || level.spawns || [];
     this.playersById.clear();
     this.localPlayer = null;
     this.players = roster.map((entry, idx) => {
-      const spawn = level.spawns[idx] || level.spawns[idx % level.spawns.length] || { col: 7, row: 9 };
+      const spawn = initSpawns[idx] || initSpawns[idx % Math.max(1, initSpawns.length)] || { col: 7, row: 9 };
       const charConf = this.config.characters[entry.charId] || Object.values(this.config.characters)[0];
       const p = new Player({
         id: entry.id,
@@ -737,12 +753,7 @@ export class GameEngine {
       return p;
     });
 
-    this.context.map = level.map;
-    this.context.objects = this.objects;
-
-    this.prerenderMap();
-    this.updateHUD();
-    this.updateActionHint();
+    this.loadPhase(0, true);
     this.soundFX.playBell();
     this.soundFX.startMusic();
 
@@ -751,32 +762,284 @@ export class GameEngine {
     this.rafId = requestAnimationFrame((t) => this.loop(t));
   }
 
+  loadPhase(idx, isInitial = false) {
+    const ph = this.phases[idx] || this.phases[0];
+    if (!ph) return;
+    this.phaseIdx = idx;
+    this.currentPhase = ph;
+    this.triggeredEvents.clear();
+    this.powerups = [];
+    this.nextPowerupTimer = isInitial ? 14 : 10;
+    this.nextUrgentTimer = isInitial ? 16 : 12;
+    this.pings = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.isBlackout = false;
+    this.blackoutAlpha = 0;
+    this.blackoutFlicker = 0;
+    this.activeObjectIdx = null;
+    this.pendingClaimIdx = null;
+    this.pendingClaimTimer = 0;
+    this.pendingFix.clear();
+    this.lastActionHint = "";
+    if (this.minigames) this.minigames.close(true);
+    if (this.ui.setActionHint) this.ui.setActionHint({ ready: false, verb: "" });
+
+    const tileSize = this.config.tileSize;
+    this.objects = (ph.objects || []).map(
+      (o) => new ChurchObject(o.type, o.col, o.row, o.state, tileSize, this.config.objects[o.type])
+    );
+    this.context.map = ph.map;
+    this.context.objects = this.objects;
+
+    const spawns = ph.spawns || this.level.spawns || [];
+    this.players.forEach((p, idxP) => {
+      const sp = spawns[idxP] || spawns[idxP % Math.max(1, spawns.length)] || { col: 2, row: 9 };
+      p.busy = false;
+      p.workProgress = 0;
+      p.nearbyTarget = null;
+      p.botTargetIdx = null;
+      p.commandTargetIdx = null;
+      p.wantMate = false;
+      p.dashTimer = 0;
+      p.slipTimer = 0;
+      p.slipVelX = 0;
+      p.slipVelY = 0;
+      if (!isInitial) {
+        p.x = sp.col * tileSize;
+        p.y = sp.row * tileSize;
+        p.targetX = p.x;
+        p.targetY = p.y;
+        p.currentAnim = "idle";
+      }
+    });
+
+    this.prerenderMap();
+    if (!isInitial) {
+      this.flashAlpha = 0.45;
+      this.shakeTime = 0.25;
+      this.soundFX.playBell();
+      this.ui.showEventBanner(`🚪 FASE ${idx + 1}/${this.phases.length}: ${ph.name} (+15s · +300 pts)`);
+      this.stateDirty = true;
+    }
+    this.updateHUD();
+    this.updateActionHint();
+  }
+
+  advancePhase(nextIdx, fromHostBroadcast = false, hostTr = null, hostSc = null, hostPrior = null) {
+    if (!this.running || !this.phases[nextIdx]) return;
+    if (fromHostBroadcast) {
+      if (Number.isFinite(hostTr)) this.timeRemaining = hostTr;
+      if (Number.isFinite(hostSc)) this.score = hostSc;
+      if (Number.isFinite(hostPrior)) {
+        this.completedPriorTasks = hostPrior;
+      } else {
+        const prevTasks = this.objects.filter((o) => o.type !== "mesa_mate").length;
+        this.completedPriorTasks += prevTasks;
+      }
+    } else {
+      const prevTasks = this.objects.filter((o) => o.type !== "mesa_mate").length;
+      this.completedPriorTasks += prevTasks;
+      this.timeRemaining = Math.min(this.timeLimit + 35, this.timeRemaining + 15);
+      this.score += 300;
+      if (this.isHost && this.session && this.session.online) {
+        this.session.sendGame(
+          {
+            k: "phase",
+            idx: nextIdx,
+            tr: Math.round(this.timeRemaining * 10) / 10,
+            sc: this.score,
+            cp: this.completedPriorTasks,
+          },
+          "all"
+        );
+      }
+    }
+    this.loadPhase(nextIdx, false);
+  }
+
   prerenderMap() {
     const mctx = this.mapCtx;
     const tileSize = this.config.tileSize;
+    if (this.mapCanvas.width !== this.canvas.width || this.mapCanvas.height !== this.canvas.height) {
+      this.mapCanvas.width = this.canvas.width;
+      this.mapCanvas.height = this.canvas.height;
+      this.maskCanvas.width = this.canvas.width;
+      this.maskCanvas.height = this.canvas.height;
+    }
     mctx.imageSmoothingEnabled = false;
     mctx.clearRect(0, 0, this.mapCanvas.width, this.mapCanvas.height);
-    for (let r = 0; r < this.level.map.length; r++) {
-      const rowStr = this.level.map[r];
+
+    this.windowTiles = [];
+    this.altarTiles = [];
+    const map = (this.currentPhase && this.currentPhase.map) || this.level.map;
+
+    for (let r = 0; r < map.length; r++) {
+      const rowStr = map[r];
       for (let c = 0; c < rowStr.length; c++) {
-        const tileKey = TILE_CODES[rowStr[c]] || "floor_wood";
-        const tSpec = this.config.tiles[tileKey] || this.config.tiles.floor_wood;
-        if (!tSpec) {
-          mctx.fillStyle = "#3f3a52";
-          mctx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
-          continue;
+        const ch = rowStr[c];
+        const x = c * tileSize;
+        const y = r * tileSize;
+        if (ch === "V") this.windowTiles.push({ col: c, row: r, x, y });
+        if (ch === "A") this.altarTiles.push({ col: c, row: r, x, y });
+
+        if (ch === "G" || ch === "H") {
+          mctx.fillStyle = (r + c) % 2 === 0 ? "#3c7e39" : "#40863d";
+          mctx.fillRect(x, y, tileSize, tileSize);
+          const seed = (r * 19 + c * 31) & 15;
+          mctx.fillStyle = "#2d652c";
+          mctx.fillRect(x + 8 + (seed % 9), y + 12 + (seed % 7), 4, 6);
+          mctx.fillRect(x + 42 - (seed % 8), y + 40 + (seed % 6), 4, 6);
+          mctx.fillStyle = "#59ab50";
+          mctx.fillRect(x + 12 + (seed % 7), y + 10 + (seed % 7), 4, 4);
+          mctx.fillRect(x + 36 + (seed % 6), y + 26 + (seed % 9), 4, 6);
+          if (ch === "G" && (r * 7 + c * 13) % 5 === 0) {
+            mctx.fillStyle = (r + c) % 2 === 0 ? "#fef08a" : "#fbcfe8";
+            mctx.fillRect(x + 20 + (seed % 14), y + 22 + (seed % 16), 4, 4);
+            mctx.fillStyle = "#ffffff";
+            mctx.fillRect(x + 22 + (seed % 14), y + 20 + (seed % 16), 2, 2);
+          }
+          if (ch === "H") {
+            mctx.fillStyle = "rgba(18, 42, 20, 0.5)";
+            mctx.fillRect(x + 6, y + 46, 52, 14);
+            mctx.fillStyle = "#1c4a22";
+            mctx.fillRect(x + 4, y + 8, 56, 46);
+            mctx.fillRect(x + 10, y + 4, 44, 52);
+            mctx.fillStyle = "#2c7331";
+            mctx.fillRect(x + 8, y + 10, 48, 38);
+            mctx.fillRect(x + 14, y + 6, 36, 44);
+            mctx.fillStyle = "#459d43";
+            mctx.fillRect(x + 12, y + 10, 40, 26);
+            mctx.fillRect(x + 18, y + 6, 28, 12);
+            mctx.fillStyle = "#6dc75e";
+            mctx.fillRect(x + 16, y + 10, 14, 8);
+            mctx.fillRect(x + 34, y + 14, 12, 6);
+            if ((r + c) % 2 === 0) {
+              mctx.fillStyle = "#fda4af";
+              mctx.fillRect(x + 20, y + 24, 4, 4);
+              mctx.fillRect(x + 40, y + 20, 4, 4);
+            }
+          }
+        } else if (ch === "P" || ch === "F") {
+          mctx.fillStyle = "#766859";
+          mctx.fillRect(x, y, tileSize, tileSize);
+          const ox = r % 2 === 0 ? 0 : 16;
+          const stones = [
+            [2, 2, 28, 28, "#aa9a84"],
+            [32, 2, 30, 28, "#9c8d78"],
+            [2, 32, 30, 30, "#9f907a"],
+            [34, 32, 28, 30, "#b2a28c"],
+          ];
+          for (const [sx, sy, sw, sh, col] of stones) {
+            const dx = (sx + ox) % 60;
+            const w1 = Math.min(sw, tileSize - 2 - dx);
+            if (w1 > 4) {
+              mctx.fillStyle = col;
+              mctx.fillRect(x + dx, y + sy, w1, sh);
+              mctx.fillStyle = "#c7b8a3";
+              mctx.fillRect(x + dx, y + sy, w1, 2);
+            }
+          }
+          if (ch === "P" && (r * 11 + c * 5) % 4 === 0) {
+            mctx.fillStyle = "#527c40";
+            mctx.fillRect(x + 28, y + 28, 6, 4);
+          }
+          if (ch === "F") {
+            mctx.fillStyle = "#5d5043";
+            mctx.fillRect(x, y + 40, tileSize, 20);
+            mctx.fillStyle = "#8c7c69";
+            mctx.fillRect(x + 2, y + 42, tileSize - 4, 14);
+            mctx.fillStyle = "#b5a590";
+            mctx.fillRect(x, y + 38, tileSize, 4);
+            mctx.fillStyle = "#0f172a";
+            mctx.fillRect(x, y + 16, tileSize, 4);
+            mctx.fillRect(x, y + 32, tileSize, 4);
+            for (const bx of [6, 22, 38, 54]) {
+              mctx.fillStyle = "#0f172a";
+              mctx.fillRect(x + bx, y + 8, 5, 32);
+              mctx.fillStyle = "#475569";
+              mctx.fillRect(x + bx + 1, y + 10, 2, 26);
+              mctx.fillStyle = "#eab308";
+              mctx.fillRect(x + bx, y + 4, 5, 5);
+              mctx.fillStyle = "#fef08a";
+              mctx.fillRect(x + bx + 1, y + 2, 3, 3);
+            }
+          }
+        } else {
+          const tileKey = TILE_CODES[ch] || "floor_wood";
+          const tSpec = this.config.tiles[tileKey] || this.config.tiles.floor_wood;
+          if (!tSpec) {
+            mctx.fillStyle = "#3f3a52";
+            mctx.fillRect(x, y, tileSize, tileSize);
+          } else {
+            mctx.drawImage(
+              this.sheet,
+              tSpec.x,
+              tSpec.y,
+              tSpec.w,
+              tSpec.h,
+              x,
+              y,
+              tileSize,
+              tileSize
+            );
+          }
         }
-        mctx.drawImage(
-          this.sheet,
-          tSpec.x,
-          tSpec.y,
-          tSpec.w,
-          tSpec.h,
-          c * tileSize,
-          r * tileSize,
-          tileSize,
-          tileSize
-        );
+
+        // Detalles arquitectónicos por tipo de suelo
+        if (ch === "R") {
+          const leftR = c > 0 && rowStr[c - 1] === "R";
+          const rightR = c < rowStr.length - 1 && rowStr[c + 1] === "R";
+          if (!leftR) {
+            mctx.fillStyle = "#92400e";
+            mctx.fillRect(x, y, 6, tileSize);
+            mctx.fillStyle = "#facc15";
+            mctx.fillRect(x + 2, y, 2, tileSize);
+          }
+          if (!rightR) {
+            mctx.fillStyle = "#92400e";
+            mctx.fillRect(x + tileSize - 6, y, 6, tileSize);
+            mctx.fillStyle = "#facc15";
+            mctx.fillRect(x + tileSize - 4, y, 2, tileSize);
+          }
+          mctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+          mctx.fillRect(x + tileSize / 2 - 2, y + tileSize / 2 - 2, 4, 4);
+        } else if (ch === "T") {
+          mctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+          mctx.fillRect(x, y, tileSize, 2);
+          mctx.fillStyle = "rgba(10, 8, 20, 0.14)";
+          mctx.fillRect(x, y + tileSize - 2, tileSize, 2);
+        } else if (ch === ".") {
+          mctx.fillStyle = "rgba(15, 10, 5, 0.11)";
+          mctx.fillRect(x, y + Math.floor(tileSize / 2), tileSize, 1);
+          mctx.fillRect(x + ((r % 2 === 0 ? 18 : 44) % tileSize), y, 1, tileSize);
+        }
+
+        // Sombras suaves proyectadas por paredes y altar (Ambient Occlusion)
+        if (!SOLID_TILES.has(ch)) {
+          const up = r > 0 ? map[r - 1][c] : "W";
+          const left = c > 0 ? rowStr[c - 1] : "W";
+          if (SOLID_TILES.has(up)) {
+            mctx.fillStyle = "rgba(20, 15, 32, 0.45)";
+            mctx.fillRect(x, y, tileSize, 4);
+            if (typeof mctx.createLinearGradient === "function") {
+              const g = mctx.createLinearGradient(x, y, x, y + 18);
+              g.addColorStop(0, "rgba(12, 9, 24, 0.34)");
+              g.addColorStop(1, "rgba(12, 9, 24, 0)");
+              mctx.fillStyle = g;
+              mctx.fillRect(x, y, tileSize, 18);
+            }
+          }
+          if (SOLID_TILES.has(left)) {
+            if (typeof mctx.createLinearGradient === "function") {
+              const gl = mctx.createLinearGradient(x, y, x + 10, y);
+              gl.addColorStop(0, "rgba(12, 9, 24, 0.22)");
+              gl.addColorStop(1, "rgba(12, 9, 24, 0)");
+              mctx.fillStyle = gl;
+              mctx.fillRect(x, y, 10, tileSize);
+            }
+          }
+        }
       }
     }
   }
@@ -1221,11 +1484,12 @@ export class GameEngine {
 
   // ===================== BONUS / POWER-UPS EN EL MAPA =====================
   spawnRandomPowerup() {
-    if (!this.level || this.powerups.length >= 2) return;
+    const map = (this.currentPhase && this.currentPhase.map) || (this.level && this.level.map);
+    if (!map || this.powerups.length >= 2) return;
     const tileSize = this.config.tileSize;
     const freeCells = [];
-    for (let r = 1; r < this.level.map.length - 1; r++) {
-      const rowStr = this.level.map[r];
+    for (let r = 1; r < map.length - 1; r++) {
+      const rowStr = map[r];
       for (let c = 1; c < rowStr.length - 1; c++) {
         if (SOLID_TILES.has(rowStr[c])) continue;
         const hasObj = this.objects.some((o) => o.col === c && o.row === r);
@@ -1391,6 +1655,10 @@ export class GameEngine {
         if (!this.isHost) this.applySnapshot(d);
         break;
       }
+      case "phase": {
+        if (!this.isHost) this.advancePhase(d.idx, true, d.tr, d.sc, d.cp);
+        break;
+      }
       case "end": {
         if (!this.isHost) this.finishLevel(!!d.won, d.tr, d.sc, d.mc);
         break;
@@ -1418,6 +1686,8 @@ export class GameEngine {
         ]),
         pu: this.powerups.map((u) => [u.id, u.kind, u.col, u.row, Math.round(u.ttl * 10) / 10]),
         bp: this.players.filter((p) => p.isBot).map((p) => [p.id, p.netState()]),
+        ph: this.phaseIdx,
+        cp: this.completedPriorTasks,
         e: [...this.triggeredEvents],
         b: this.isBlackout ? 1 : 0,
       },
@@ -1427,6 +1697,10 @@ export class GameEngine {
   }
 
   applySnapshot(st) {
+    if (Number.isFinite(st.ph) && st.ph !== this.phaseIdx && this.phases[st.ph]) {
+      this.advancePhase(st.ph, true, st.t, st.sc, st.cp);
+    }
+    if (Number.isFinite(st.cp)) this.completedPriorTasks = st.cp;
     if (Number.isFinite(st.t)) this.timeRemaining = st.t;
     if (Number.isFinite(st.sc)) this.score = Math.max(this.score, st.sc);
     if (Number.isFinite(st.cb)) {
@@ -1479,10 +1753,11 @@ export class GameEngine {
     this.isBlackout = !!st.b;
 
     if (Array.isArray(st.e)) {
+      const chaosEvents = (this.currentPhase && this.currentPhase.chaosEvents) || this.level.chaosEvents || [];
       for (const idx of st.e) {
         if (!this.triggeredEvents.has(idx)) {
           this.triggeredEvents.add(idx);
-          const ev = this.level.chaosEvents[idx];
+          const ev = chaosEvents[idx];
           if (ev) this.chaosFeedback(ev);
         }
       }
@@ -1552,8 +1827,9 @@ export class GameEngine {
     }
 
     if (this.isHost) {
-      for (let i = 0; i < this.level.chaosEvents.length; i++) {
-        const ev = this.level.chaosEvents[i];
+      const chaosEvents = (this.currentPhase && this.currentPhase.chaosEvents) || this.level.chaosEvents || [];
+      for (let i = 0; i < chaosEvents.length; i++) {
+        const ev = chaosEvents[i];
         if (!this.triggeredEvents.has(i) && this.timeRemaining <= ev.triggerAtRemaining) {
           this.triggeredEvents.add(i);
           this.triggerChaosEvent(ev);
@@ -1673,7 +1949,11 @@ export class GameEngine {
       const tasks = this.objects.filter((o) => o.type !== "mesa_mate");
       const completed = tasks.filter((o) => o.state === "fixed").length;
       if (completed === tasks.length) {
-        this.finishLevel(true);
+        if (this.phaseIdx < this.phases.length - 1) {
+          this.advancePhase(this.phaseIdx + 1);
+        } else {
+          this.finishLevel(true);
+        }
         return;
       }
       if (this.timeRemaining <= 0) {
@@ -1740,6 +2020,10 @@ export class GameEngine {
     const completed = tasks.filter((o) => o.state === "fixed").length;
     const hasBuff = !!(this.localPlayer && this.localPlayer.mateBuffTimer > 0);
     const dashReady = !!(this.localPlayer && this.localPlayer.dashCooldown <= 0 && !this.localPlayer.busy);
+    const maxDashCd = this.localPlayer && this.localPlayer.mateBuffTimer > 0 ? 1.5 : 2.8;
+    const dashCooldownRatio = this.localPlayer
+      ? Math.max(0, Math.min(1, 1 - this.localPlayer.dashCooldown / maxDashCd))
+      : 1;
 
     const byType = new Map();
     for (const o of tasks) {
@@ -1759,10 +2043,15 @@ export class GameEngine {
 
     this.ui.updateHUD({
       timeRemaining: this.timeRemaining,
-      completed,
-      total: tasks.length,
+      completed: this.completedPriorTasks + completed,
+      total: this.totalChurchTasks || tasks.length,
+      phaseIdx: this.phaseIdx + 1,
+      phaseTotal: Math.max(1, this.phases.length),
+      phaseName: this.currentPhase ? this.currentPhase.name : this.level ? this.level.name : "",
+      phaseTheme: this.currentPhase ? this.currentPhase.theme : "interior",
       hasMateBuff: hasBuff,
       dashReady,
+      dashCooldownRatio,
       score: this.score,
       combo: this.combo,
       comboRatio: this.comboTimer / this.COMBO_WINDOW,
@@ -1859,7 +2148,74 @@ export class GameEngine {
     // 1. Mapa pre-renderizado
     ctx.drawImage(this.mapCanvas, 0, 0);
 
-    // 1b. Pings tácticos en el suelo
+    // 1a. Resplandor cálido de velas en el altar
+    if (this.altarTiles.length && typeof ctx.createRadialGradient === "function") {
+      const flicker = 0.88 + 0.12 * Math.sin(this.time * 7.5);
+      for (const a of this.altarTiles) {
+        const ax = a.x + 32;
+        const ay = a.y + 38;
+        const g = ctx.createRadialGradient(ax, ay, 6, ax, ay, 88);
+        g.addColorStop(0, `rgba(253, 224, 71, ${(0.22 * flicker).toFixed(3)})`);
+        g.addColorStop(0.5, `rgba(251, 146, 60, ${(0.1 * flicker).toFixed(3)})`);
+        g.addColorStop(1, "rgba(251, 146, 60, 0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(ax - 88, ay - 88, 176, 176);
+      }
+    }
+
+    // 1b. Haces de luz multicolor desde vitrales
+    if (this.blackoutAlpha < 0.75 && this.windowTiles.length && typeof ctx.createLinearGradient === "function") {
+      const vis = 1 - this.blackoutAlpha / 0.75;
+      const tints = [
+        [253, 224, 71],
+        [56, 189, 248],
+        [244, 114, 182],
+        [74, 222, 128],
+      ];
+      for (let i = 0; i < this.windowTiles.length; i++) {
+        const w = this.windowTiles[i];
+        if (this.currentPhase && this.currentPhase.theme === "exterior" && w.row > 0) continue;
+        const [cr, cg, cb] = tints[i % tints.length];
+        const pulse = (0.11 + 0.03 * Math.sin(this.time * 1.4 + i)) * vis;
+        ctx.save();
+        let x1 = w.x + 12;
+        let y1 = w.y + 52;
+        let dx = 42;
+        let dy = 86;
+        if (w.col === 0) {
+          x1 = w.x + 56;
+          y1 = w.y + 12;
+          dx = 96;
+          dy = 48;
+        } else if (w.col >= 16) {
+          x1 = w.x + 8;
+          y1 = w.y + 12;
+          dx = -96;
+          dy = 48;
+        }
+        const grad = ctx.createLinearGradient(x1, y1, x1 + dx, y1 + dy);
+        grad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, ${pulse.toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        if (w.col === 0 || w.col >= 16) {
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x1, y1 + 40);
+          ctx.lineTo(x1 + dx, y1 + dy + 54);
+          ctx.lineTo(x1 + dx, y1 + dy - 10);
+        } else {
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x1 + 40, y1);
+          ctx.lineTo(x1 + 40 + dx, y1 + dy);
+          ctx.lineTo(x1 + dx - 8, y1 + dy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 1c. Pings tácticos en el suelo
     for (const pg of this.pings) {
       const pr = Math.min(1, pg.elapsed / pg.duration);
       ctx.save();
@@ -1995,10 +2351,35 @@ export class GameEngine {
       }
     }
 
-    // 6. Partículas y textos flotantes
+    // 6. Motas de luz flotantes, partículas y textos flotantes
+    if (this.blackoutAlpha < 0.7) {
+      const mAlphaBase = 0.22 * (1 - this.blackoutAlpha / 0.7);
+      for (const m of this.ambientMotes) {
+        const my = ((m.y - this.time * m.speed) % (H - 96) + (H - 96)) % (H - 96) + 48;
+        const mx = m.x + Math.sin(this.time * 1.3 + m.phase) * 14;
+        ctx.save();
+        ctx.globalAlpha = mAlphaBase * (0.6 + 0.4 * Math.sin(this.time * 2 + m.phase));
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     for (const fx of this.particles) fx.draw(ctx, this.sheet);
     for (const ft of this.floatingTexts) ft.draw(ctx);
     ctx.restore();
+
+    // 6b. Viñeta cálida sutil en los bordes del mapa
+    if (typeof ctx.createRadialGradient === "function") {
+      ctx.save();
+      const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.max(W, H) * 0.72);
+      vg.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vg.addColorStop(1, "rgba(10, 8, 18, 0.24)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
 
     // 7. Destello suave al completar una reparación
     if (this.flashAlpha > 0.005) {

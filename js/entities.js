@@ -113,6 +113,29 @@ export class ChurchObject {
     const ts = this.tileSize;
     const stateSpec = this.config ? this.config[this.state] || this.config.broken || this.config.fixed : null;
 
+    // Sombra suave en el suelo bajo objetos sólidos
+    if (this.isSolid) {
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = "#090710";
+      ctx.beginPath();
+      ctx.ellipse(this.centerX, this.y + ts - 8, ts * 0.34, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (this.type === "mancha" && this.state === "broken") {
+      // Ondas suaves en el charco
+      const r1 = 10 + ((this.animTimer * 10) % 14);
+      const a1 = Math.max(0, 1 - (r1 - 10) / 14);
+      ctx.save();
+      ctx.globalAlpha = a1 * 0.45;
+      ctx.strokeStyle = "#bae6fd";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(this.centerX, this.centerY + 4, r1, r1 * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Rebote suave (escala) mientras dura el pulso de reparación
     let scale = 1;
     if (this.fixPulse > 0) {
@@ -148,6 +171,27 @@ export class ChurchObject {
       // Fallback visible si falta el sprite en sprites_config.json
       ctx.fillStyle = this.state === "broken" ? "#7f1d1d" : "#14532d";
       ctx.fillRect(this.x + 8, this.y + 8, ts - 16, ts - 16);
+    }
+
+    // Detalles ambientales por tipo de objeto
+    if (this.type === "mesa_mate") {
+      for (let i = 0; i < 2; i++) {
+        const phase = (this.animTimer * 0.9 + i * 0.5) % 1;
+        const sx = this.centerX - 5 + i * 9 + Math.sin(this.animTimer * 4 + i) * 2;
+        const sy = this.y + 18 - phase * 16;
+        ctx.globalAlpha = (1 - phase) * 0.55;
+        ctx.fillStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.2 + phase * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (this.state === "broken" && (this.type === "panel_electrico" || this.type === "sonido")) {
+      const blink = Math.sin(this.animTimer * 10) > 0;
+      ctx.fillStyle = blink ? "#f87171" : "#fbbf24";
+      ctx.beginPath();
+      ctx.arc(this.x + ts - 15, this.y + 18, 2.6, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Brillo dorado sobre el sprite durante el pulso
@@ -463,6 +507,79 @@ export class PowerUp {
     ctx.fillText(this.meta.label, this.x, py + 23);
     ctx.restore();
   }
+}
+
+export function findNextWaypointBFS(map, tileSize, objects, startX, startY, goalX, goalY, targetObj = null) {
+  if (!Array.isArray(map) || !map.length) return { x: goalX, y: goalY };
+  const rows = map.length;
+  const cols = map[0].length;
+  const sc = Math.max(0, Math.min(cols - 1, Math.floor(startX / tileSize)));
+  const sr = Math.max(0, Math.min(rows - 1, Math.floor(startY / tileSize)));
+  const gc = Math.max(0, Math.min(cols - 1, Math.floor(goalX / tileSize)));
+  const gr = Math.max(0, Math.min(rows - 1, Math.floor(goalY / tileSize)));
+  if (sc === gc && sr === gr) return { x: goalX, y: goalY };
+
+  const blocked = new Set();
+  for (const o of objects || []) {
+    if (!o.isSolid || o === targetObj) continue;
+    blocked.add(o.row * cols + o.col);
+  }
+  const isPassable = (c, r) => {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return false;
+    if (c === gc && r === gr) return true;
+    if (SOLID_TILES.has(map[r][c])) return false;
+    return !blocked.has(r * cols + c);
+  };
+
+  const total = rows * cols;
+  const parent = new Int16Array(total).fill(-1);
+  const visited = new Uint8Array(total);
+  const queue = new Int16Array(total);
+  const startIdx = sr * cols + sc;
+  const goalIdx = gr * cols + gc;
+  let head = 0;
+  let tail = 0;
+  visited[startIdx] = 1;
+  queue[tail++] = startIdx;
+
+  const dirs = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ];
+  let found = false;
+  while (head < tail) {
+    const cur = queue[head++];
+    if (cur === goalIdx) {
+      found = true;
+      break;
+    }
+    const cr = Math.floor(cur / cols);
+    const cc = cur % cols;
+    for (const [dc, dr] of dirs) {
+      const nc = cc + dc;
+      const nr = cr + dr;
+      if (!isPassable(nc, nr)) continue;
+      const nIdx = nr * cols + nc;
+      if (visited[nIdx]) continue;
+      visited[nIdx] = 1;
+      parent[nIdx] = cur;
+      queue[tail++] = nIdx;
+    }
+  }
+
+  if (!found) return { x: goalX, y: goalY };
+  let step = goalIdx;
+  while (parent[step] !== -1 && parent[step] !== startIdx) {
+    step = parent[step];
+  }
+  const stepR = Math.floor(step / cols);
+  const stepC = step % cols;
+  return {
+    x: stepC * tileSize + tileSize * 0.5,
+    y: stepR * tileSize + tileSize * 0.5,
+  };
 }
 
 export class Player {
@@ -849,8 +966,10 @@ export class Player {
       this.botStuckTimer += dt;
     }
 
-    const vx = (target.centerX - center.x) / dist;
-    const vy = (target.centerY - center.y) / dist;
+    const wp = findNextWaypointBFS(map, tileSize, objects, center.x, center.y, target.centerX, target.centerY, target);
+    const wpDist = Math.max(1, Math.hypot(wp.x - center.x, wp.y - center.y));
+    const vx = (wp.x - center.x) / wpDist;
+    const vy = (wp.y - center.y) / wpDist;
     const speed = this.baseSpeed * 0.88 * (this.mateBuffTimer > 0 ? 1.4 : 1.0);
 
     let moved = false;
@@ -934,12 +1053,21 @@ export class Player {
   }
 
   draw(ctx, sheet) {
+    // Sombra suave bajo los pies
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = "#090710";
+    ctx.beginPath();
+    ctx.ellipse(this.x + 32, this.y + 58, 15, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     // Aro sutil bajo los pies para ubicar rápido a tu propio personaje
     if (this.isLocal) {
       ctx.save();
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.65;
       ctx.beginPath();
-      ctx.ellipse(this.x + 32, this.y + 57, 17, 6.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(this.x + 32, this.y + 57, 18, 7, 0, 0, Math.PI * 2);
       ctx.strokeStyle = this.color;
       ctx.lineWidth = 2.5;
       ctx.stroke();
@@ -948,7 +1076,7 @@ export class Player {
 
     if (this.dashTimer > 0) {
       ctx.save();
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = 0.55;
       ctx.beginPath();
       ctx.ellipse(this.x + 32, this.y + 52, 24, 11, 0, 0, Math.PI * 2);
       ctx.strokeStyle = "#38bdf8";
@@ -970,18 +1098,30 @@ export class Player {
     this.animator.draw(ctx, sheet, Math.round(this.x), Math.round(this.y), this.flipX);
 
     ctx.save();
-    ctx.font = "800 12px Nunito, sans-serif";
+    const specIcon = OBJECT_LABELS[this.specialty]?.icon || "";
+    const labelTxt = specIcon ? `${specIcon} ${this.customName}` : this.customName;
+    ctx.font = "800 11px Nunito, sans-serif";
+    const nameW = ctx.measureText(labelTxt).width;
+    const nw = nameW + 12;
+    const nh = 16;
+    const nx = this.x + 32 - nw / 2;
+    const ny = this.y - 17;
+    ctx.fillStyle = "rgba(15, 12, 26, 0.78)";
+    roundRectPath(ctx, nx, ny, nw, nh, 6);
+    ctx.fill();
+    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = this.isLocal ? this.color : "rgba(255, 255, 255, 0.22)";
+    ctx.stroke();
+
     ctx.textAlign = "center";
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = "#14111f";
-    ctx.strokeText(this.customName, this.x + 32, this.y - 4);
+    ctx.textBaseline = "middle";
     ctx.fillStyle = this.color;
-    ctx.fillText(this.customName, this.x + 32, this.y - 4);
+    ctx.fillText(labelTxt, this.x + 32, ny + nh / 2 + 0.5);
 
     if (this.busy) {
       const ratio = Math.min(1, Math.max(0, this.workProgress));
       const cx = this.x + 32;
-      const cy = this.y - 24;
+      const cy = this.y - 31;
       const radius = 12;
 
       ctx.beginPath();
@@ -1002,13 +1142,14 @@ export class Player {
     if (this.emoteTimer > 0 && this.emoteText) {
       const alpha = Math.min(1, this.emoteTimer * 2);
       const bob = Math.sin(this.emoteTimer * 8) * 2;
+      const canvasW = (ctx.canvas && ctx.canvas.width) || 1152;
       ctx.globalAlpha = alpha;
       ctx.font = "800 11px Nunito, sans-serif";
       const tw = ctx.measureText(this.emoteText).width;
       const bw = tw + 16;
       const bh = 22;
-      const bx = Math.max(4, Math.min(960 - bw - 4, this.x + 32 - bw / 2));
-      const by = Math.max(4, this.y - (this.busy ? 62 : 40) + bob);
+      const bx = Math.max(4, Math.min(canvasW - bw - 4, this.x + 32 - bw / 2));
+      const by = Math.max(4, this.y - (this.busy ? 68 : 44) + bob);
       ctx.fillStyle = "rgba(20, 17, 31, 0.94)";
       roundRectPath(ctx, bx, by, bw, bh, 9);
       ctx.fill();
