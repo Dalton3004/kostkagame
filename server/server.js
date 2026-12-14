@@ -390,6 +390,11 @@ function cleanDifficulty(d) {
   return d === "tranqui" || d === "caos" ? d : "normal";
 }
 
+function cleanBotCount(n) {
+  const v = Math.floor(Number(n));
+  return Number.isFinite(v) ? Math.max(0, Math.min(2, v)) : 0;
+}
+
 function listOpenRooms() {
   const out = [];
   for (const r of rooms.values()) {
@@ -409,10 +414,11 @@ function listOpenRooms() {
 }
 
 class Room {
-  constructor(code, levelIdx, difficulty = "normal") {
+  constructor(code, levelIdx, difficulty = "normal", botCount = 0) {
     this.code = code;
     this.levelIdx = levelIdx;
     this.difficulty = cleanDifficulty(difficulty);
+    this.botCount = cleanBotCount(botCount);
     this.status = "lobby";
     this.members = []; // Client[] en orden de llegada
     this.hostId = null;
@@ -425,6 +431,7 @@ class Room {
       hostId: this.hostId,
       levelIdx: this.levelIdx,
       difficulty: this.difficulty,
+      botCount: this.botCount,
       status: this.status,
       players: this.members.map((m) => ({ id: m.pid, name: m.name, charId: m.charId })),
     };
@@ -496,7 +503,12 @@ class Client {
         if (room) room.remove(this);
         this.name = cleanName(m.name);
         this.charId = null;
-        const r = new Room(makeCode(), cleanLevel(m.levelIdx), cleanDifficulty(m.difficulty));
+        const r = new Room(
+          makeCode(),
+          cleanLevel(m.levelIdx),
+          cleanDifficulty(m.difficulty),
+          cleanBotCount(m.botCount)
+        );
         rooms.set(r.code, r);
         r.add(this);
         this.conn.send({ t: "joined", you: this.pid, code: r.code, room: r.snapshot() });
@@ -545,6 +557,12 @@ class Client {
       case "difficulty": {
         if (!room || !this.isHost || room.status !== "lobby") return;
         room.difficulty = cleanDifficulty(m.value);
+        room.broadcastLobby();
+        break;
+      }
+      case "bots": {
+        if (!room || !this.isHost || room.status !== "lobby") return;
+        room.botCount = cleanBotCount(m.count);
         room.broadcastLobby();
         break;
       }

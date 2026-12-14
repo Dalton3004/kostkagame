@@ -409,6 +409,13 @@ async function init() {
   const roomPanelEl = document.getElementById("room-panel");
   const soloBotRowEl = document.getElementById("solo-bot-row");
   const soloBotSelectEl = document.getElementById("solo-bot-select");
+  if (soloBotSelectEl) {
+    soloBotSelectEl.addEventListener("change", () => {
+      if (session && session.isHost && session.setBotCount) {
+        session.setBotCount(Number(soloBotSelectEl.value) || 0);
+      }
+    });
+  }
   const roomCodeEl = document.getElementById("room-code");
   const lobbyPlayersEl = document.getElementById("lobby-players");
   const lobbyCountEl = document.getElementById("lobby-count");
@@ -447,7 +454,29 @@ async function init() {
       : `Modo solitario (${DIFFICULTIES[roomDiff]?.label || "Normal"}) — elegí tu servidor para ${LEVELS[currentLevelIdx].name}`;
 
     roomPanelEl.classList.toggle("hidden", !isOnline);
-    if (soloBotRowEl) soloBotRowEl.classList.toggle("hidden", isOnline);
+    const freeSlots = Math.max(0, charIds.length - room.players.length);
+    const showBots = !isOnline || (isHost && freeSlots > 0);
+    if (soloBotRowEl) {
+      soloBotRowEl.classList.toggle("hidden", !showBots);
+      const lbl = soloBotRowEl.querySelector("label");
+      if (lbl) {
+        lbl.textContent = isOnline
+          ? "🤖 Compas Bot para completar equipo:"
+          : "🤖 Compas Bot (Modo Solo):";
+      }
+    }
+    if (soloBotSelectEl) {
+      if (isOnline && isHost) {
+        const clamped = Math.min(room.botCount || 0, freeSlots);
+        soloBotSelectEl.value = String(clamped);
+      } else if (!isOnline && Number.isFinite(room.botCount)) {
+        soloBotSelectEl.value = String(room.botCount);
+      }
+      Array.from(soloBotSelectEl.options).forEach((opt) => {
+        const v = Number(opt.value) || 0;
+        opt.disabled = isOnline && v > freeSlots;
+      });
+    }
     if (isOnline) {
       roomCodeEl.textContent = room.code;
       lobbyCountEl.textContent = `${room.players.length} / ${MAX_PLAYERS}`;
@@ -940,8 +969,11 @@ async function init() {
       charId: p.charId || charIds[0],
     }));
 
-    if (!session.online && soloBotSelectEl) {
-      const botCount = Math.max(0, Math.min(2, Number(soloBotSelectEl.value) || 0));
+    const requestedBots = session.online
+      ? Number(room?.botCount ?? session?.room?.botCount ?? 0)
+      : Number(soloBotSelectEl?.value ?? session?.room?.botCount ?? 1);
+    const botCount = Math.max(0, Math.min(2, requestedBots || 0));
+    if (botCount > 0) {
       const used = new Set(roster.map((r) => r.charId));
       const avail = charIds.filter((cid) => !used.has(cid));
       for (let i = 0; i < botCount && i < avail.length; i++) {
@@ -1061,11 +1093,12 @@ async function init() {
   document.getElementById("btn-create-room").addEventListener("click", async () => {
     if (connecting) return;
     soundFX.ensureContext();
-    setNetStatus("");
+    setNetStatus("🌐 Conectando sala online…");
     connecting = true;
     const s = new OnlineSession();
     try {
       await s.connect();
+      setNetStatus("");
       attachSession(s);
       await s.createRoom(getMyName(), currentLevelIdx, settings.difficulty);
       clearInviteFromUrl();
@@ -1073,15 +1106,14 @@ async function init() {
       autoPickFirstFree(s);
       renderLobby();
       showScreen("select");
+      if (s.mode === "cloud") showToast("☁️ Sala creada en red Cloud Online");
     } catch (err) {
       s.close();
       if (session === s) session = null;
       setNetStatus(
         err && err.code
           ? err.message
-          : location.hostname.endsWith("github.io")
-            ? "GitHub Pages solo sirve archivos estáticos: podés jugar Solo + Compas Bot acá mismo, o conectar un servidor Node con ?server=wss://tu-servidor/ws"
-            : "No se pudo conectar al servidor WebSocket. Levantá el juego con: node server/server.js"
+          : "No se pudo conectar para jugar online. Revisá tu conexión o levantá el juego con: node server/server.js"
       );
     } finally {
       connecting = false;
@@ -1097,13 +1129,14 @@ async function init() {
       return;
     }
     soundFX.ensureContext();
-    setNetStatus("");
+    setNetStatus("🌐 Buscando sala online…");
     connecting = true;
     const s = new OnlineSession();
     try {
       await s.connect();
       attachSession(s);
       await s.joinRoom(code, getMyName());
+      setNetStatus("");
       clearInviteFromUrl();
       inviteBannerEl.classList.add("hidden");
       autoPickFirstFree(s);
@@ -1115,9 +1148,7 @@ async function init() {
       setNetStatus(
         err && err.code
           ? err.message
-          : location.hostname.endsWith("github.io")
-            ? "GitHub Pages solo sirve archivos estáticos: podés jugar Solo + Compas Bot acá mismo, o conectar un servidor Node con ?server=wss://tu-servidor/ws"
-            : "No se pudo conectar al servidor WebSocket. Levantá el juego con: node server/server.js"
+          : "No se pudo conectar para jugar online. Revisá tu conexión o levantá el juego con: node server/server.js"
       );
     } finally {
       connecting = false;

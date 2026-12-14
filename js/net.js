@@ -1,8 +1,16 @@
 // ============================================================================
-// RED: sesiones de juego (solo local u online por salas) — sin dependencias.
+// RED: sesiones de juego (Local, WebSocket dedicado o Cloud Serverless MQTT/WSS)
+// Cero dependencias externas.
 // ============================================================================
 
 export const MAX_PLAYERS = 6;
+
+const CLOUD_BROKERS = [
+  "wss://broker.emqx.io:8084/mqtt",
+  "wss://broker.hivemq.com:8884/mqtt",
+];
+const TOPIC_PREFIX = "brigada_kostka_v1";
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export class Emitter {
   constructor() {
@@ -33,11 +41,36 @@ export class Emitter {
   }
 }
 
+function cleanPlayerName(name) {
+  const s = String(name || "")
+    .replace(/[\u0000-\u001f<>]/g, "")
+    .trim()
+    .slice(0, 14);
+  return s || "Servidor";
+}
+
+function cleanBotCount(n) {
+  const v = Math.floor(Number(n));
+  return Number.isFinite(v) ? Math.max(0, Math.min(2, v)) : 0;
+}
+
+function isStaticHosting() {
+  if (typeof window === "undefined" || !window.location) return false;
+  const h = window.location.hostname || "";
+  return h.endsWith("github.io") || window.location.protocol === "file:";
+}
+
+function getOverrideServerParam() {
+  if (typeof window === "undefined" || !window.location) return null;
+  const override = new URLSearchParams(window.location.search).get("server");
+  return override && /^wss?:\/\//i.test(override) ? override : null;
+}
+
 /** URL del servidor WebSocket. Se puede forzar con ?server=wss://mi-servidor/ws */
 export function getServerUrl() {
-  const params = new URLSearchParams(window.location.search);
-  const override = params.get("server");
-  if (override && /^wss?:\/\//i.test(override)) return override;
+  const override = getOverrideServerParam();
+  if (override) return override;
+  if (typeof window === "undefined" || !window.location) return "ws://localhost:8000/ws";
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${window.location.host}/ws`;
 }
@@ -73,26 +106,290 @@ export function clearInviteFromUrl() {
   }
 }
 
-/** Consulta las salas abiertas disponibles en el servidor (o [] si no hay servidor). */
-export async function fetchOpenRooms() {
-  try {
-    let endpoint = "./api/rooms";
-    const override = new URLSearchParams(window.location.search).get("server");
-    if (override && /^wss?:\/\//i.test(override)) {
-      const u = new URL(override);
-      u.protocol = u.protocol === "wss:" ? "https:" : "http:";
-      u.pathname = "/api/rooms";
-      u.search = "";
-      u.hash = "";
-      endpoint = u.toString();
-    }
-    const res = await fetch(endpoint, { cache: "no-store" });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data.rooms) ? data.rooms : [];
-  } catch {
-    return [];
+// ============================================================================
+// Cliente ligero MQTT v3.1.1 sobre WebSocket nativo (para salas serverless)
+// ============================================================================
+const textEnc = new TextEncoder();
+const textDec = new TextDecoder();
+
+function mqttStr(s) {
+  const b = textEnc.encode(String(s));
+  return [b.length >> 8, b.length & 0xff, ...b];
+}
+
+function mqttRemLen(n) {
+  const out = [];
+  do {
+    let d = n % 128;
+    n = Math.floor(n / 128);
+    if (n > 0) d |= 0x80;
+    out.push(d);
+  } while (n > 0);
+  return out;
+}
+
+export class MqttWsBus extends Emitter {
+  constructor(brokers = CLOUD_BROKERS) {
+    super();
+    this.brokers = brokers;
+    this.ws = null;
+    this.packetId = 1;
+    this.rxBuf = new Uint8Array(0);
+    this.pingTimer = null;
+    this.closed = false;
+    this.subResolvers = new Map();
   }
+
+  async connect(timeoutPerBrokerMs = 3500) {
+    let lastErr = null;
+    for (const url of this.brokers) {
+      if (this.closed) throw new Error("closed");
+      try {
+        await this._connectSingle(url, timeoutPerBrokerMs);
+        return url;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error("cloud_connect_failed");
+  }
+
+  _connectSingle(url, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let ws;
+      try {
+        ws = new WebSocket(url, "mqtt");
+        ws.binaryType = "arraybuffer";
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      this.ws = ws;
+      this.rxBuf = new Uint8Array(0);
+
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          ws.close();
+        } catch {
+          /* ignorar */
+        }
+        if (this.ws === ws) this.ws = null;
+        reject(err);
+      };
+
+      const timer = setTimeout(() => fail(new Error("mqtt_timeout")), timeoutMs);
+
+      ws.addEventListener("open", () => {
+        const cid = "br_" + Math.random().toString(36).slice(2, 10);
+        const body = [...mqttStr("MQTT"), 4, 0x02, 0, 30, ...mqttStr(cid)];
+        ws.send(new Uint8Array([0x10, ...mqttRemLen(body.length), ...body]));
+      });
+
+      ws.addEventListener("message", (e) => {
+        const chunk = e.data instanceof ArrayBuffer ? new Uint8Array(e.data) : new Uint8Array(e.data);
+        const merged = new Uint8Array(this.rxBuf.length + chunk.length);
+        merged.set(this.rxBuf, 0);
+        merged.set(chunk, this.rxBuf.length);
+        this.rxBuf = merged;
+
+        while (this.rxBuf.length >= 2) {
+          let mult = 1;
+          let remLen = 0;
+          let hdrBytes = 1;
+          let valid = false;
+          for (let i = 1; i < Math.min(5, this.rxBuf.length); i++) {
+            const b = this.rxBuf[i];
+            remLen += (b & 0x7f) * mult;
+            hdrBytes++;
+            if ((b & 0x80) === 0) {
+              valid = true;
+              break;
+            }
+            mult *= 128;
+          }
+          if (!valid || this.rxBuf.length < hdrBytes + remLen) break;
+
+          const pkt = this.rxBuf.subarray(0, hdrBytes + remLen);
+          this.rxBuf = this.rxBuf.subarray(hdrBytes + remLen);
+          const type = pkt[0] >> 4;
+          const body = pkt.subarray(hdrBytes);
+
+          if (type === 2 && !settled) {
+            if (body[1] === 0) {
+              settled = true;
+              clearTimeout(timer);
+              this.pingTimer = setInterval(() => {
+                if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                  this.ws.send(new Uint8Array([0xc0, 0x00]));
+                }
+              }, 20000);
+              resolve();
+            } else {
+              fail(new Error("connack_" + body[1]));
+            }
+          } else if (type === 9) {
+            const pid = (body[0] << 8) | body[1];
+            const resFn = this.subResolvers.get(pid);
+            if (resFn) {
+              this.subResolvers.delete(pid);
+              resFn();
+            }
+          } else if (type === 3) {
+            const qos = (pkt[0] >> 1) & 0x03;
+            const tLen = (body[0] << 8) | body[1];
+            const topic = textDec.decode(body.subarray(2, 2 + tLen));
+            const payloadStart = 2 + tLen + (qos > 0 ? 2 : 0);
+            const payload = textDec.decode(body.subarray(payloadStart));
+            this.emit("message", topic, payload);
+          }
+        }
+      });
+
+      ws.addEventListener("error", () => fail(new Error("mqtt_error")));
+      ws.addEventListener("close", () => {
+        if (!settled) {
+          fail(new Error("mqtt_closed"));
+          return;
+        }
+        if (this.pingTimer) {
+          clearInterval(this.pingTimer);
+          this.pingTimer = null;
+        }
+        if (!this.closed) this.emit("close");
+      });
+    });
+  }
+
+  subscribe(topic, timeoutMs = 2500) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return Promise.resolve();
+    const pid = this.packetId++ & 0xffff || 1;
+    const body = [pid >> 8, pid & 0xff, ...mqttStr(topic), 0];
+    return new Promise((resolve) => {
+      const t = setTimeout(() => {
+        this.subResolvers.delete(pid);
+        resolve();
+      }, timeoutMs);
+      this.subResolvers.set(pid, () => {
+        clearTimeout(t);
+        resolve();
+      });
+      this.ws.send(new Uint8Array([0x82, ...mqttRemLen(body.length), ...body]));
+    });
+  }
+
+  publish(topic, payload, retain = false) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const bytes = typeof payload === "string" ? textEnc.encode(payload) : textEnc.encode(JSON.stringify(payload));
+    const body = [...mqttStr(topic), ...bytes];
+    const header = retain ? 0x31 : 0x30;
+    this.ws.send(new Uint8Array([header, ...mqttRemLen(body.length), ...body]));
+  }
+
+  close() {
+    this.closed = true;
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+    this.subResolvers.clear();
+    if (this.ws) {
+      try {
+        if (this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(new Uint8Array([0xe0, 0x00]));
+        }
+        this.ws.close(1000);
+      } catch {
+        /* ignorar */
+      }
+      this.ws = null;
+    }
+    this.handlers.clear();
+  }
+}
+
+let cloudScanInFlight = null;
+
+async function fetchCloudOpenRooms() {
+  if (cloudScanInFlight) return cloudScanInFlight;
+  cloudScanInFlight = (async () => {
+    const bus = new MqttWsBus();
+    const found = new Map();
+    try {
+      await bus.connect(2600);
+      await new Promise((resolve) => {
+        let idleTimer = setTimeout(resolve, 900);
+        const maxTimer = setTimeout(resolve, 1400);
+        bus.on("message", (topic, payload) => {
+          if (!topic.startsWith(`${TOPIC_PREFIX}/dir/`)) return;
+          const code = topic.slice(`${TOPIC_PREFIX}/dir/`.length);
+          if (!payload) {
+            found.delete(code);
+            return;
+          }
+          try {
+            const info = JSON.parse(payload);
+            if (
+              info &&
+              info.code &&
+              info.status === "lobby" &&
+              info.playerCount < MAX_PLAYERS &&
+              Date.now() - (info.ts || 0) < 95000
+            ) {
+              found.set(info.code, info);
+              clearTimeout(idleTimer);
+              idleTimer = setTimeout(() => {
+                clearTimeout(maxTimer);
+                resolve();
+              }, 320);
+            }
+          } catch {
+            /* ignorar payload corrupto */
+          }
+        });
+        bus.subscribe(`${TOPIC_PREFIX}/dir/+`, 1000);
+      });
+    } catch {
+      return [];
+    } finally {
+      bus.close();
+      cloudScanInFlight = null;
+    }
+    return [...found.values()].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  })();
+  return cloudScanInFlight;
+}
+
+/** Consulta las salas abiertas disponibles (servidor dedicado o relay cloud). */
+export async function fetchOpenRooms() {
+  const override = getOverrideServerParam();
+  if (override || !isStaticHosting()) {
+    try {
+      let endpoint = "./api/rooms";
+      if (override) {
+        const u = new URL(override);
+        u.protocol = u.protocol === "wss:" ? "https:" : "http:";
+        u.pathname = "/api/rooms";
+        u.search = "";
+        u.hash = "";
+        endpoint = u.toString();
+      }
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const t = ctrl ? setTimeout(() => ctrl.abort(), 1800) : null;
+      const res = await fetch(endpoint, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      if (t) clearTimeout(t);
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data.rooms) ? data.rooms : [];
+      }
+    } catch {
+      if (override) return [];
+    }
+  }
+  return fetchCloudOpenRooms();
 }
 
 // ----------------------------------------------------------------------------
@@ -108,6 +405,7 @@ export class LocalSession extends Emitter {
       hostId: "local",
       levelIdx,
       difficulty,
+      botCount: 1,
       status: "lobby",
       players: [{ id: "local", name, charId: null }],
     };
@@ -145,6 +443,11 @@ export class LocalSession extends Emitter {
     this.emitLobby();
   }
 
+  setBotCount(count) {
+    this.room.botCount = cleanBotCount(count);
+    this.emitLobby();
+  }
+
   start(levelIdx = this.room.levelIdx) {
     this.room.levelIdx = levelIdx;
     this.room.status = "playing";
@@ -173,19 +476,28 @@ export class LocalSession extends Emitter {
 }
 
 // ----------------------------------------------------------------------------
-// Sesión online por salas (WebSocket).
+// Sesión online por salas (WebSocket dedicado o Cloud Serverless MQTT/WSS).
 // Eventos: lobby(room) · start({levelIdx, room}) · game(from, data) · left({id,name})
 //          toLobby() · error({code,msg}) · closed()
 // ----------------------------------------------------------------------------
 export class OnlineSession extends Emitter {
-  constructor(url = getServerUrl()) {
+  constructor(url = getServerUrl(), options = {}) {
     super();
     this.online = true;
     this.url = url;
+    this.forceCloud = !!options.forceCloud;
+    this.busFactory = options.busFactory || (() => new MqttWsBus());
+    this.mode = null; // "ws" | "cloud"
     this.ws = null;
+    this.bus = null;
     this.selfId = null;
+    this.selfName = "Servidor";
     this.room = null;
+    this.dirTimer = null;
     this.closedByUser = false;
+    this._cloudJoinedResolve = null;
+    this._cloudJoinedReject = null;
+    this._cloudJoinedDone = false;
   }
 
   get isHost() {
@@ -196,7 +508,22 @@ export class OnlineSession extends Emitter {
     return this.room ? this.room.players : [];
   }
 
-  connect(timeoutMs = 6000) {
+  async connect(timeoutMs = 6000) {
+    const override = getOverrideServerParam();
+    if (!this.forceCloud && (override || !isStaticHosting())) {
+      try {
+        await this._connectDedicatedWs(override ? timeoutMs : Math.min(timeoutMs, 1800));
+        this.mode = "ws";
+        return;
+      } catch (err) {
+        if (override) throw err;
+      }
+    }
+    await this._connectCloud(Math.min(timeoutMs, 3500));
+    this.mode = "cloud";
+  }
+
+  _connectDedicatedWs(timeoutMs) {
     return new Promise((resolve, reject) => {
       let settled = false;
       let ws;
@@ -239,17 +566,28 @@ export class OnlineSession extends Emitter {
         }
         if (!this.closedByUser) this.emit("closed");
       });
-      ws.addEventListener("message", (e) => this.handleMessage(e.data));
+      ws.addEventListener("message", (e) => this.handleWsMessage(e.data));
     });
   }
 
-  send(obj) {
+  async _connectCloud(timeoutMs) {
+    this.bus = this.busFactory();
+    this.selfId = "p_" + Math.random().toString(36).slice(2, 9);
+    this.bus.on("message", (topic, payload) => this.handleCloudMessage(topic, payload));
+    this.bus.on("close", () => {
+      if (!this.closedByUser) this.emit("closed");
+    });
+    await this.bus.connect(timeoutMs);
+  }
+
+  // -------------------- TRANSPORTE WS DEDICADO --------------------
+  sendWs(obj) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(obj));
     }
   }
 
-  handleMessage(raw) {
+  handleWsMessage(raw) {
     let m;
     try {
       m = JSON.parse(raw);
@@ -289,8 +627,7 @@ export class OnlineSession extends Emitter {
     }
   }
 
-  /** Espera "joined" o "error" después de create/join. */
-  awaitJoin(timeoutMs = 6000) {
+  awaitWsJoin(timeoutMs = 6000) {
     return new Promise((resolve, reject) => {
       const done = (fn, val) => {
         clearTimeout(timer);
@@ -306,60 +643,420 @@ export class OnlineSession extends Emitter {
     });
   }
 
-  createRoom(name, levelIdx, difficulty = "normal") {
-    const p = this.awaitJoin();
-    this.send({ t: "create", name, levelIdx, difficulty });
-    return p;
+  // -------------------- TRANSPORTE CLOUD SERVERLESS --------------------
+  _roomTopic(code = this.room?.code) {
+    return `${TOPIC_PREFIX}/room/${code}`;
   }
 
-  joinRoom(code, name) {
-    const p = this.awaitJoin();
-    this.send({ t: "join", code, name });
-    return p;
+  _dirTopic(code = this.room?.code) {
+    return `${TOPIC_PREFIX}/dir/${code}`;
+  }
+
+  _publishDir(clear = false) {
+    if (!this.bus || !this.room || !this.room.code || !this.isHost) return;
+    if (clear || this.room.status !== "lobby" || this.room.players.length >= MAX_PLAYERS) {
+      this.bus.publish(this._dirTopic(), "", true);
+      return;
+    }
+    const host = this.room.players.find((p) => p.id === this.room.hostId) || this.room.players[0];
+    this.bus.publish(
+      this._dirTopic(),
+      {
+        code: this.room.code,
+        hostName: host ? host.name : "Servidor",
+        levelIdx: this.room.levelIdx,
+        difficulty: this.room.difficulty,
+        playerCount: this.room.players.length,
+        maxPlayers: MAX_PLAYERS,
+        ts: Date.now(),
+      },
+      true
+    );
+  }
+
+  _startDirHeartbeat() {
+    this._stopDirHeartbeat();
+    this._publishDir(false);
+    this.dirTimer = setInterval(() => this._publishDir(false), 20000);
+  }
+
+  _stopDirHeartbeat() {
+    if (this.dirTimer) {
+      clearInterval(this.dirTimer);
+      this.dirTimer = null;
+    }
+  }
+
+  _publishRoom(k, extra = {}) {
+    if (!this.bus || !this.room) return;
+    this.bus.publish(this._roomTopic(), { k, ...extra }, false);
+  }
+
+  handleCloudMessage(topic, rawPayload) {
+    if (!this.room || topic !== this._roomTopic() || !rawPayload) return;
+    let m;
+    try {
+      m = typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload;
+    } catch {
+      return;
+    }
+    if (!m || typeof m.k !== "string") return;
+
+    switch (m.k) {
+      case "req_join": {
+        if (!this.isHost) return;
+        if (this.room.status !== "lobby") {
+          this._publishRoom("join_err", {
+            to: m.from,
+            code: "playing",
+            msg: "Esa sala ya está jugando. Esperá a que vuelvan al lobby.",
+          });
+          return;
+        }
+        const existing = this.room.players.find((p) => p.id === m.from);
+        if (!existing && this.room.players.length >= MAX_PLAYERS) {
+          this._publishRoom("join_err", {
+            to: m.from,
+            code: "full",
+            msg: `La sala está llena (máx. ${MAX_PLAYERS}).`,
+          });
+          return;
+        }
+        const name = cleanPlayerName(m.name);
+        if (existing) {
+          existing.name = name;
+        } else {
+          this.room.players.push({ id: m.from, name, charId: null });
+        }
+        this._publishDir(false);
+        this._publishRoom("room_sync", { room: this.room });
+        this.emit("lobby", this.room);
+        break;
+      }
+      case "join_err": {
+        if (m.to !== this.selfId) return;
+        if (this._cloudJoinedReject) {
+          const rej = this._cloudJoinedReject;
+          this._cloudJoinedResolve = null;
+          this._cloudJoinedReject = null;
+          rej(Object.assign(new Error(m.msg || m.code), { code: m.code }));
+        }
+        break;
+      }
+      case "room_sync": {
+        if (!m.room) return;
+        const amIn = m.room.players.some((p) => p.id === this.selfId);
+        if (!amIn) return;
+        this.room = m.room;
+        if (!this._cloudJoinedDone && this._cloudJoinedResolve) {
+          this._cloudJoinedDone = true;
+          const res = this._cloudJoinedResolve;
+          this._cloudJoinedResolve = null;
+          this._cloudJoinedReject = null;
+          res({ you: this.selfId, code: this.room.code, room: this.room });
+          this.emit("joined", { you: this.selfId, code: this.room.code, room: this.room });
+        }
+        this.emit("lobby", this.room);
+        break;
+      }
+      case "lobby_act": {
+        if (!this.isHost || this.room.status !== "lobby") return;
+        const target = this.room.players.find((p) => p.id === m.from);
+        if (!target) return;
+        if (m.act === "pick") {
+          const cid = m.val == null ? null : String(m.val);
+          if (cid && this.room.players.some((o) => o.id !== m.from && o.charId === cid)) {
+            this._publishRoom("act_err", {
+              to: m.from,
+              code: "taken",
+              msg: "Ese personaje ya lo eligió otro jugador.",
+            });
+            this._publishRoom("room_sync", { room: this.room });
+            return;
+          }
+          target.charId = cid;
+          this._publishRoom("room_sync", { room: this.room });
+          this.emit("lobby", this.room);
+        } else if (m.act === "rename") {
+          target.name = cleanPlayerName(m.val);
+          this._publishDir(false);
+          this._publishRoom("room_sync", { room: this.room });
+          this.emit("lobby", this.room);
+        }
+        break;
+      }
+      case "act_err": {
+        if (m.to === this.selfId) {
+          this.emit("error", { code: m.code, msg: m.msg });
+        }
+        break;
+      }
+      case "room_start": {
+        if (!m.room || m.from === this.selfId) return;
+        this.room = m.room;
+        this.emit("start", { levelIdx: m.levelIdx, room: this.room });
+        break;
+      }
+      case "room_toLobby": {
+        if (!m.room || m.from === this.selfId) return;
+        this.room = m.room;
+        this.emit("toLobby");
+        this.emit("lobby", this.room);
+        break;
+      }
+      case "leave": {
+        if (!m.from || m.from === this.selfId) return;
+        const idx = this.room.players.findIndex((p) => p.id === m.from);
+        if (idx === -1) return;
+        const [removed] = this.room.players.splice(idx, 1);
+        if (this.room.hostId === m.from && this.room.players.length > 0) {
+          this.room.hostId = this.room.players[0].id;
+          if (this.isHost) this._startDirHeartbeat();
+        }
+        this.emit("left", { id: removed.id, name: removed.name });
+        this.emit("lobby", this.room);
+        break;
+      }
+      case "g": {
+        if (!m.from || m.from === this.selfId) return;
+        if (!m.to || m.to === "all" || (m.to === "host" && this.isHost) || m.to === this.selfId) {
+          this.emit("game", m.from, m.d);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // -------------------- API UNIFICADA DE SESIÓN --------------------
+  async createRoom(name, levelIdx = 0, difficulty = "normal", botCount = 0) {
+    this.selfName = cleanPlayerName(name);
+    if (this.mode === "ws") {
+      const p = this.awaitWsJoin();
+      this.sendWs({ t: "create", name: this.selfName, levelIdx, difficulty, botCount });
+      return p;
+    }
+
+    let code = "";
+    for (let i = 0; i < 4; i++) {
+      code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+    }
+    this.room = {
+      code,
+      hostId: this.selfId,
+      levelIdx: Number.isFinite(Number(levelIdx)) ? Number(levelIdx) : 0,
+      difficulty: difficulty === "tranqui" || difficulty === "caos" ? difficulty : "normal",
+      botCount: cleanBotCount(botCount),
+      status: "lobby",
+      players: [{ id: this.selfId, name: this.selfName, charId: null }],
+    };
+    this._cloudJoinedDone = true;
+    await this.bus.subscribe(this._roomTopic(code));
+    this._startDirHeartbeat();
+    const res = { you: this.selfId, code, room: this.room };
+    this.emit("joined", res);
+    this.emit("lobby", this.room);
+    return res;
+  }
+
+  async joinRoom(rawCode, name) {
+    this.selfName = cleanPlayerName(name);
+    const code = String(rawCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    if (this.mode === "ws") {
+      const p = this.awaitWsJoin();
+      this.sendWs({ t: "join", code, name: this.selfName });
+      return p;
+    }
+
+    this.room = {
+      code,
+      hostId: null,
+      levelIdx: 0,
+      difficulty: "normal",
+      botCount: 0,
+      status: "lobby",
+      players: [],
+    };
+    this._cloudJoinedDone = false;
+    await this.bus.subscribe(this._roomTopic(code));
+
+    return new Promise((resolve, reject) => {
+      let retry1 = null;
+      let retry2 = null;
+      const cleanup = () => {
+        clearTimeout(timer);
+        if (retry1) clearTimeout(retry1);
+        if (retry2) clearTimeout(retry2);
+        this._cloudJoinedResolve = null;
+        this._cloudJoinedReject = null;
+      };
+      this._cloudJoinedResolve = (val) => {
+        cleanup();
+        resolve(val);
+      };
+      this._cloudJoinedReject = (err) => {
+        cleanup();
+        reject(err);
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(Object.assign(new Error(`No se encontró la sala ${code}.`), { code: "not_found" }));
+      }, 4500);
+
+      const sendReq = () => this._publishRoom("req_join", { from: this.selfId, name: this.selfName });
+      sendReq();
+      retry1 = setTimeout(sendReq, 800);
+      retry2 = setTimeout(sendReq, 1800);
+    });
   }
 
   rename(name) {
-    this.send({ t: "rename", name });
+    this.selfName = cleanPlayerName(name);
+    if (this.mode === "ws") {
+      this.sendWs({ t: "rename", name: this.selfName });
+      return;
+    }
+    if (!this.room) return;
+    if (this.isHost) {
+      const me = this.room.players.find((p) => p.id === this.selfId);
+      if (me) me.name = this.selfName;
+      this._publishDir(false);
+      this._publishRoom("room_sync", { room: this.room });
+      this.emit("lobby", this.room);
+    } else {
+      this._publishRoom("lobby_act", { from: this.selfId, act: "rename", val: this.selfName });
+    }
   }
 
   pick(charId) {
-    this.send({ t: "pick", charId });
+    if (this.mode === "ws") {
+      this.sendWs({ t: "pick", charId });
+      return;
+    }
+    if (!this.room || this.room.status !== "lobby") return;
+    if (this.isHost) {
+      if (charId && this.room.players.some((o) => o.id !== this.selfId && o.charId === charId)) {
+        this.emit("error", { code: "taken", msg: "Ese personaje ya lo eligió otro jugador." });
+        return;
+      }
+      const me = this.room.players.find((p) => p.id === this.selfId);
+      if (me) me.charId = charId;
+      this._publishRoom("room_sync", { room: this.room });
+      this.emit("lobby", this.room);
+    } else {
+      this._publishRoom("lobby_act", { from: this.selfId, act: "pick", val: charId });
+    }
   }
 
   setLevel(idx) {
-    this.send({ t: "level", idx });
+    if (this.mode === "ws") {
+      this.sendWs({ t: "level", idx });
+      return;
+    }
+    if (!this.room || !this.isHost || this.room.status !== "lobby") return;
+    this.room.levelIdx = Number.isFinite(Number(idx)) ? Number(idx) : 0;
+    this._publishDir(false);
+    this._publishRoom("room_sync", { room: this.room });
+    this.emit("lobby", this.room);
   }
 
   setDifficulty(value) {
-    this.send({ t: "difficulty", value });
+    if (this.mode === "ws") {
+      this.sendWs({ t: "difficulty", value });
+      return;
+    }
+    if (!this.room || !this.isHost || this.room.status !== "lobby") return;
+    this.room.difficulty = value === "tranqui" || value === "caos" ? value : "normal";
+    this._publishDir(false);
+    this._publishRoom("room_sync", { room: this.room });
+    this.emit("lobby", this.room);
+  }
+
+  setBotCount(count) {
+    const clean = cleanBotCount(count);
+    if (this.mode === "ws") {
+      this.sendWs({ t: "bots", count: clean });
+      return;
+    }
+    if (!this.room || !this.isHost || this.room.status !== "lobby") return;
+    this.room.botCount = clean;
+    this._publishRoom("room_sync", { room: this.room });
+    this.emit("lobby", this.room);
   }
 
   start(levelIdx) {
-    this.send({ t: "start", levelIdx });
+    if (this.mode === "ws") {
+      this.sendWs({ t: "start", levelIdx });
+      return;
+    }
+    if (!this.room || !this.isHost) return;
+    const missing = this.room.players.filter((o) => !o.charId).map((o) => o.name);
+    if (missing.length) {
+      this.emit("error", { code: "not_ready", msg: `Falta elegir personaje: ${missing.join(", ")}` });
+      return;
+    }
+    if (levelIdx != null) this.room.levelIdx = Number(levelIdx);
+    this.room.status = "playing";
+    this._publishDir(true);
+    this._publishRoom("room_start", { from: this.selfId, levelIdx: this.room.levelIdx, room: this.room });
+    this.emit("start", { levelIdx: this.room.levelIdx, room: this.room });
   }
 
   endGame() {
-    this.send({ t: "end" });
+    if (this.mode === "ws") {
+      this.sendWs({ t: "end" });
+      return;
+    }
+    if (!this.room || !this.isHost) return;
+    this.room.status = "lobby";
+    this._publishDir(false);
+    this._publishRoom("room_sync", { room: this.room });
+    this.emit("lobby", this.room);
   }
 
   toLobby() {
-    this.send({ t: "lobby" });
+    if (this.mode === "ws") {
+      this.sendWs({ t: "lobby" });
+      return;
+    }
+    if (!this.room || !this.isHost) return;
+    this.room.status = "lobby";
+    this._publishDir(false);
+    this._publishRoom("room_toLobby", { from: this.selfId, room: this.room });
+    this.emit("toLobby");
+    this.emit("lobby", this.room);
   }
 
   /** Mensaje de juego: to = "all" | "host" | id de jugador. */
   sendGame(d, to = "all") {
-    this.send({ t: "msg", to, d });
+    if (this.mode === "ws") {
+      this.sendWs({ t: "msg", to, d });
+      return;
+    }
+    if (!this.room) return;
+    this._publishRoom("g", { from: this.selfId, to, d });
   }
 
   close() {
     this.closedByUser = true;
-    this.send({ t: "leave" });
-    try {
-      if (this.ws) this.ws.close(1000);
-    } catch {
-      /* ignorar */
+    this._stopDirHeartbeat();
+    if (this.mode === "ws") {
+      this.sendWs({ t: "leave" });
+      try {
+        if (this.ws) this.ws.close(1000);
+      } catch {
+        /* ignorar */
+      }
+      this.ws = null;
+    } else if (this.bus) {
+      if (this.room && this.room.code) {
+        this._publishRoom("leave", { from: this.selfId, name: this.selfName });
+        if (this.isHost) this._publishDir(true);
+      }
+      this.bus.close();
+      this.bus = null;
     }
-    this.ws = null;
     this.handlers.clear();
   }
 }

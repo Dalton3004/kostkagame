@@ -1417,6 +1417,7 @@ export class GameEngine {
           Math.round(o.urgentTimer),
         ]),
         pu: this.powerups.map((u) => [u.id, u.kind, u.col, u.row, Math.round(u.ttl * 10) / 10]),
+        bp: this.players.filter((p) => p.isBot).map((p) => [p.id, p.netState()]),
         e: [...this.triggeredEvents],
         b: this.isBlackout ? 1 : 0,
       },
@@ -1466,6 +1467,13 @@ export class GameEngine {
         nextList.push(u);
       }
       this.powerups = nextList;
+    }
+
+    if (Array.isArray(st.bp) && !this.isHost) {
+      for (const [bid, bst] of st.bp) {
+        const bp = this.playersById.get(bid);
+        if (bp && bp.isBot) bp.applyRemote(bst);
+      }
     }
 
     this.isBlackout = !!st.b;
@@ -1579,8 +1587,12 @@ export class GameEngine {
       this.localPlayer.updateLocal(dt, activeControls, this.context);
     }
     for (const p of this.players) {
-      if (p.isBot) p.updateBot(dt, this.context);
-      else if (!p.isLocal) p.updateRemote(dt);
+      if (p.isBot) {
+        if (this.isHost) p.updateBot(dt, this.context);
+        else p.updateRemote(dt);
+      } else if (!p.isLocal) {
+        p.updateRemote(dt);
+      }
     }
 
     // Power-ups en el mapa
@@ -1588,7 +1600,7 @@ export class GameEngine {
       pu.update(dt);
       if (pu.done) continue;
       for (const pl of this.players) {
-        if (!pl.isLocal && !pl.isBot) continue;
+        if (!pl.isLocal && !(pl.isBot && this.isHost)) continue;
         const c = pl.getCenter();
         if (Math.hypot(c.x - pu.x, c.y - pu.y) <= 40) {
           if (this.isHost || !this.session || !this.session.online) {
@@ -1646,7 +1658,8 @@ export class GameEngine {
 
       if (this.isHost) {
         this.stateSendTimer += dt;
-        if (this.stateDirty || this.stateSendTimer >= 0.2) {
+        const syncRate = this.players.some((p) => p.isBot) ? 0.1 : 0.2;
+        if (this.stateDirty || this.stateSendTimer >= syncRate) {
           this.stateSendTimer = 0;
           this.broadcastState();
         }
