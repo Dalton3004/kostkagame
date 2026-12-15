@@ -703,6 +703,7 @@ async function init() {
   const comboEl = document.getElementById("hud-combo");
   const levelTagEl = document.getElementById("hud-level-tag");
   const phaseStepsEl = document.getElementById("hud-phase-steps");
+  const squadStripEl = document.getElementById("hud-squad-strip");
   const hudRoomEl = document.getElementById("hud-room");
   const eventBannerEl = document.getElementById("hud-event-banner");
   const modalEl = document.getElementById("modal-result");
@@ -727,6 +728,7 @@ async function init() {
     dashReady: null,
     chipsKey: "",
     phaseKey: "",
+    squadKey: "",
   };
 
   const uiBridge = {
@@ -762,6 +764,7 @@ async function init() {
       phaseTotal = 1,
       phaseName = "",
       phasesList = [],
+      squadStatus = [],
       hasMateBuff,
       dashReady,
       dashCooldownRatio = 1,
@@ -788,6 +791,27 @@ async function init() {
             pill.textContent = `${icon} F${ph.idx}`;
             pill.title = ph.name || `Fase ${ph.idx}`;
             phaseStepsEl.appendChild(pill);
+          });
+        }
+      }
+      if (squadStripEl && Array.isArray(squadStatus)) {
+        const sKey = squadStatus.map((s) => `${s.id}:${s.name}:${s.state}`).join("|");
+        if (sKey !== hudCache.squadKey) {
+          hudCache.squadKey = sKey;
+          squadStripEl.innerHTML = "";
+          squadStatus.forEach((s) => {
+            const pill = document.createElement("span");
+            pill.className = `squad-pill ${s.state || "ready"}`;
+            const dot = document.createElement("span");
+            dot.className = "squad-dot";
+            dot.style.background = s.color || "#38bdf8";
+            const nm = document.createElement("b");
+            nm.textContent = `${s.specIcon || "🛠️"} ${s.name}`;
+            const st = document.createElement("em");
+            st.textContent =
+              s.state === "work" ? "🛠️" : s.state === "mate" ? "🧉" : s.state === "dash" ? "💨" : "•";
+            pill.append(dot, nm, st);
+            squadStripEl.appendChild(pill);
           });
         }
       }

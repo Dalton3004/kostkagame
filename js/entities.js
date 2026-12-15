@@ -445,6 +445,7 @@ export const POWERUP_META = {
   bizcochos: { icon: "🍪", name: "Bizcochitos", label: "+10s", color: "#fbbf24" },
   termo: { icon: "🧉", name: "Termo Dorado", label: "Mate x6", color: "#4ade80" },
   caja: { icon: "🧰", name: "Caja Express", label: "+1 Tarea", color: "#38bdf8" },
+  campana: { icon: "🔔", name: "Campana Dorada", label: "Combo x4", color: "#c084fc" },
 };
 
 export class PowerUp {
@@ -838,7 +839,7 @@ export class Player {
 
   /** IA aliada para acompañar al jugador en Modo Solitario. */
   updateBot(dt, context) {
-    const { map, tileSize, objects, spawnFX, humanTarget, onBotFix, onBotMate } = context;
+    const { map, tileSize, objects, players, powerups, spawnFX, humanTarget, onBotFix, onBotMate } = context;
 
     if (this.mateBuffTimer > 0) this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
     if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
@@ -855,7 +856,11 @@ export class Player {
       } else {
         this.currentAnim = "action";
         const isSpec = this.specialty === obj.type;
-        const duration = validMate ? 1.1 : isSpec ? 2.8 : 4.2;
+        const nearbyAlly =
+          Array.isArray(players) &&
+          players.some((p) => p !== this && Math.hypot(p.x - this.x, p.y - this.y) <= 140);
+        const baseDur = validMate ? 1.1 : isSpec ? 2.8 : 4.2;
+        const duration = !validMate && nearbyAlly ? baseDur * 0.8 : baseDur;
         this.workProgress = Math.min(1, this.workProgress + dt / duration);
         this.botFxCooldown -= dt;
         if (this.botFxCooldown <= 0 && spawnFX) {
@@ -909,7 +914,45 @@ export class Player {
       }
     }
 
-    // 3. Búsqueda autónoma (priorizando especialidad y pedidos urgentes)
+    // 2b. Recoger power-up cercano en el camino (<= 150 px)
+    if (bestIdx < 0 && !this.wantMate && this.commandTargetIdx == null && Array.isArray(powerups)) {
+      let nearPu = null;
+      let nearPuDist = 150;
+      for (const pu of powerups) {
+        if (!pu || pu.done) continue;
+        const d = Math.hypot(center.x - pu.x, center.y - pu.y);
+        if (d <= nearPuDist) {
+          nearPuDist = d;
+          nearPu = pu;
+        }
+      }
+      if (nearPu) {
+        const wp = findNextWaypointBFS(map, tileSize, objects, center.x, center.y, nearPu.x, nearPu.y, null);
+        const wpDist = Math.max(1, Math.hypot(wp.x - center.x, wp.y - center.y));
+        const vx = (wp.x - center.x) / wpDist;
+        const vy = (wp.y - center.y) / wpDist;
+        const speed = this.baseSpeed * 0.92 * (this.mateBuffTimer > 0 ? 1.4 : 1.0);
+        const tryX = this.x + vx * speed * dt;
+        if (!this.collidesAt(tryX, this.y, map, tileSize, objects)) this.x = tryX;
+        const tryY = this.y + vy * speed * dt;
+        if (!this.collidesAt(this.x, tryY, map, tileSize, objects)) this.y = tryY;
+        if (Math.abs(vx) > Math.abs(vy)) {
+          this.currentAnim = "walk_side";
+          this.flipX = vx < 0;
+        } else if (vy < 0) {
+          this.currentAnim = "walk_up";
+          this.flipX = false;
+        } else {
+          this.currentAnim = "walk_down";
+          this.flipX = false;
+        }
+        this.animator.setAnimation(this.currentAnim);
+        this.animator.update(dt);
+        return;
+      }
+    }
+
+    // 3. Búsqueda autónoma (priorizando especialidad, urgentes y evitando amontonarse)
     if (bestIdx < 0) {
       let bestScore = Infinity;
       for (let i = 0; i < objects.length; i++) {
@@ -918,9 +961,12 @@ export class Player {
         if (humanTarget === obj && objects.some((o) => o.type !== "mesa_mate" && o.state === "broken" && !o.claimedBy && o !== humanTarget)) {
           continue;
         }
+        const targetedByOtherBot =
+          Array.isArray(players) && players.some((p) => p !== this && p.isBot && p.botTargetIdx === i);
         const d = Math.hypot(center.x - obj.centerX, center.y - obj.centerY);
         let score = obj.type === this.specialty ? d * 0.55 : d;
         if (obj.isUrgent) score *= 0.45;
+        if (targetedByOtherBot) score += 900;
         if (score < bestScore) {
           bestScore = score;
           bestIdx = i;

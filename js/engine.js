@@ -1,5 +1,5 @@
 import { TILE_CODES, SOLID_TILES, DIFFICULTIES, getStarRating, getTimeLimit } from "./levels.js";
-import { ChurchObject, ParticleFX, FloatingText, PowerUp, Player, PLAYER_COLORS } from "./entities.js";
+import { ChurchObject, ParticleFX, FloatingText, PowerUp, Player, PLAYER_COLORS, OBJECT_LABELS } from "./entities.js";
 
 const PREFERS_REDUCED_MOTION =
   typeof window !== "undefined" &&
@@ -660,6 +660,8 @@ export class GameEngine {
       map: null,
       tileSize: this.config.tileSize,
       objects: null,
+      players: null,
+      powerups: null,
       comboLevel: 1,
       humanTarget: null,
       soundFX: this.soundFX,
@@ -1051,6 +1053,19 @@ export class GameEngine {
     }
 
     if (this.currentPhase && this.currentPhase.theme === "exterior") {
+      if (map[4] && map[4][8] === "P" && map[4][9] === "P") {
+        const mx = 8 * tileSize;
+        const my = 4 * tileSize;
+        mctx.fillStyle = "#5c4f41";
+        mctx.fillRect(mx + 14, my + 8, tileSize * 2 - 28, tileSize - 16);
+        mctx.fillStyle = "#c9b89c";
+        mctx.fillRect(mx + 18, my + 12, tileSize * 2 - 36, tileSize - 24);
+        mctx.fillStyle = "#8a7863";
+        mctx.fillRect(mx + 26, my + 18, tileSize * 2 - 52, tileSize - 36);
+        mctx.fillStyle = "#eab308";
+        mctx.fillRect(mx + tileSize - 2, my + 16, 4, tileSize - 32);
+        mctx.fillRect(mx + tileSize - 14, my + tileSize / 2 - 2, 28, 4);
+      }
       for (const lr of [1, 11]) {
         for (const lc of [7, 10]) {
           if (lr >= map.length || lc >= map[lr].length) continue;
@@ -1537,7 +1552,7 @@ export class GameEngine {
     }
     if (!freeCells.length) return;
     const cell = freeCells[Math.floor(Math.random() * freeCells.length)];
-    const kinds = ["bizcochos", "termo", "caja"];
+    const kinds = ["bizcochos", "termo", "caja", "campana"];
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
     const pu = new PowerUp({
       id: this.nextPowerupId++,
@@ -1568,6 +1583,11 @@ export class GameEngine {
       if (fallbackIdx >= 0) {
         this.hostApplyFix(fallbackIdx, who ? who.id : this.selfId, false);
       }
+    } else if (pu.kind === "campana") {
+      this.timeRemaining = Math.min(this.timeLimit + 20, this.timeRemaining + 5);
+      this.combo = 4;
+      this.maxCombo = Math.max(this.maxCombo, 4);
+      this.comboTimer = this.COMBO_WINDOW;
     }
 
     this.playPowerupEffects(pu.kind, pu.x, pu.y, who);
@@ -1591,6 +1611,13 @@ export class GameEngine {
       this.score += 150;
       if (this.localPlayer) this.localPlayer.mateBuffTimer = Math.max(this.localPlayer.mateBuffTimer, 12);
       this.context.addFloatingText("🧉 ¡Mate para todo el equipo!", x, y - 10, "#4ade80");
+    } else if (kind === "campana") {
+      this.soundFX.playBell();
+      this.combo = 4;
+      this.maxCombo = Math.max(this.maxCombo, 4);
+      this.comboTimer = this.COMBO_WINDOW;
+      this.score += 200;
+      this.context.addFloatingText("🔔 ¡Campana Dorada! Combo x4 +5s", x, y - 10, "#c084fc");
     } else {
       this.score += 200;
       this.context.addFloatingText(
@@ -1895,6 +1922,8 @@ export class GameEngine {
       ? { dx: 0, dy: 0, left: false, right: false, up: false, down: false, action: false, leftP: false, rightP: false, upP: false, downP: false, actionP: false, actionR: false, dashP: false, escP: false }
       : snap;
 
+    this.context.players = this.players;
+    this.context.powerups = this.powerups;
     this.context.comboLevel = this.combo;
     this.context.humanTarget = this.localPlayer ? this.localPlayer.nearbyTarget : null;
 
@@ -2093,6 +2122,14 @@ export class GameEngine {
         name: p.name,
         theme: p.theme,
         state: i < this.phaseIdx ? "done" : i === this.phaseIdx ? "active" : "pending",
+      })),
+      squadStatus: this.players.map((p) => ({
+        id: p.id,
+        name: String(p.customName || p.name || "").replace(/^🤖\s*/, ""),
+        color: p.color,
+        specIcon: OBJECT_LABELS[p.specialty]?.icon || "🛠️",
+        state: p.busy ? "work" : p.mateBuffTimer > 0 ? "mate" : p.dashTimer > 0 ? "dash" : "ready",
+        isLocal: p.isLocal,
       })),
       hasMateBuff: hasBuff,
       dashReady,
@@ -2309,6 +2346,39 @@ export class GameEngine {
     // 2b. Power-ups recolectables en el piso
     for (const pu of this.powerups) {
       pu.draw(ctx);
+    }
+
+    // 2c. Vínculo de sinergia cooperativa cuando trabajan cerca (<= 140 px)
+    for (const p of this.players) {
+      if (!p.busy) continue;
+      let nearestAlly = null;
+      let bestDist = 140;
+      for (const other of this.players) {
+        if (other === p) continue;
+        const d = Math.hypot(other.x - p.x, other.y - p.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          nearestAlly = other;
+        }
+      }
+      if (nearestAlly) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
+        ctx.lineWidth = 2;
+        if (typeof ctx.setLineDash === "function") ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(p.x + 32, p.y + 52);
+        ctx.lineTo(nearestAlly.x + 32, nearestAlly.y + 52);
+        ctx.stroke();
+        if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
+        ctx.font = "900 10px Nunito, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(20, 17, 31, 0.85)";
+        ctx.fillRect(p.x + 12, p.y - 16, 40, 14);
+        ctx.fillStyle = "#fde047";
+        ctx.fillText("🤝 +25%", p.x + 32, p.y - 6);
+        ctx.restore();
+      }
     }
 
     // 3. Objetos sólidos y jugadores ordenados por eje Y
