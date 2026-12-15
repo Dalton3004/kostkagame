@@ -51,7 +51,7 @@ function cleanPlayerName(name) {
 
 function cleanBotCount(n) {
   const v = Math.floor(Number(n));
-  return Number.isFinite(v) ? Math.max(0, Math.min(4, v)) : 0;
+  return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 0;
 }
 
 function isStaticHosting() {
@@ -869,7 +869,7 @@ export class OnlineSession extends Emitter {
           let autoCharId = null;
           if (isPlaying) {
             const used = new Set(this.room.players.map((o) => o.charId).filter(Boolean));
-            const pool = ["char_1", "char_2", "char_3", "char_4", "char_5"];
+            const pool = ["char_1", "char_2", "char_3", "char_4", "char_5", "char_6"];
             autoCharId = pool.find((cid) => !used.has(cid)) || "char_1";
           }
           this.room.players.push({ id: m.from, name, charId: isPlaying ? autoCharId : null });

@@ -61,13 +61,13 @@ CUSTOM_CHARS = [
         "role": "Limpieza Express",
         "specialty": "mancha",
     },
-    # {
-    #     "id": "char_6",
-    #     "file": "char_6.png",
-    #     "name": "Santi",
-    #     "role": "Mate y Ánimo",
-    #     "specialty": "mesa_mate",
-    # },
+    {
+        "id": "char_6",
+        "file": "char_6.jpeg",
+        "name": "Gero Baroni",
+        "role": "Mate y Ánimo",
+        "specialty": "mesa_mate",
+    },
 ]
 
 

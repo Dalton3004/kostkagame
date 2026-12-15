@@ -1509,6 +1509,24 @@ export class GameEngine {
         }
       }
       player.mateBuffTimer = Math.max(player.mateBuffTimer, 5);
+    } else if (player.specialty === "mesa_mate") {
+      // Gero Baroni: Ronda Dorada da velocidad de Mate (+9s) a todo el equipo + repara tarea cercana
+      for (const pl of this.players) {
+        pl.mateBuffTimer = Math.max(pl.mateBuffTimer, 9);
+      }
+      player.matesCount += 1;
+      this.score += 150;
+      this.soundFX.playMate();
+      this.context.spawnFX("star", lc.x, player.y + 20);
+      this.context.addFloatingText("🧉 ¡Ronda Dorada! +150", lc.x, player.y - 10, "#4ade80");
+      const nearTask = findClosestBroken(
+        (o) => o.type !== "mesa_mate" && o.state === "broken" && (!o.claimedBy || o.claimedBy === player.id),
+        200
+      );
+      if (nearTask >= 0) {
+        this.hostApplyFix(nearTask, player.id, false);
+      }
+      fixedAny = true;
     } else if (player.specialty !== "mesa_mate") {
       let idx = findClosestBroken(
         (o) => o.type === player.specialty && o.state === "broken" && (!o.claimedBy || o.claimedBy === player.id),
@@ -1554,10 +1572,23 @@ export class GameEngine {
     if (obj.type === "mesa_mate") {
       obj.triggerFixPulse();
       if (this.localPlayer) {
-        this.localPlayer.mateBuffTimer = 15;
+        const isMateSpec = this.localPlayer.specialty === "mesa_mate";
+        this.localPlayer.mateBuffTimer = isMateSpec ? 18 : 15;
         this.localPlayer.matesCount += 1;
+        if (isMateSpec) {
+          for (const pl of this.players) {
+            if (pl !== this.localPlayer) {
+              pl.mateBuffTimer = Math.max(pl.mateBuffTimer, 10);
+            }
+          }
+        }
         this.context.spawnFX("star", this.localPlayer.x + 32, this.localPlayer.y + 20);
-        this.context.addFloatingText("🧉 ¡Mate cargado! +50% Vel.", this.localPlayer.x + 32, this.localPlayer.y - 8, "#4ade80");
+        this.context.addFloatingText(
+          isMateSpec ? "🧉 ¡Ronda Dorada! +18s Equipo" : "🧉 ¡Mate cargado! +50% Vel.",
+          this.localPlayer.x + 32,
+          this.localPlayer.y - 8,
+          "#4ade80"
+        );
       }
       this.soundFX.playMate();
       this.flashAlpha = 0.08;

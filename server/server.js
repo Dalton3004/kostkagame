@@ -392,7 +392,7 @@ function cleanDifficulty(d) {
 
 function cleanBotCount(n) {
   const v = Math.floor(Number(n));
-  return Number.isFinite(v) ? Math.max(0, Math.min(4, v)) : 0;
+  return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 0;
 }
 
 function listOpenRooms() {
@@ -531,7 +531,7 @@ class Client {
         let autoCharId = null;
         if (isPlaying) {
           const usedChars = new Set(r.members.map((o) => o.charId).filter(Boolean));
-          const pool = ["char_1", "char_2", "char_3", "char_4", "char_5"];
+          const pool = ["char_1", "char_2", "char_3", "char_4", "char_5", "char_6"];
           autoCharId = pool.find((cid) => !usedChars.has(cid)) || "char_1";
         }
         this.charId = autoCharId;
