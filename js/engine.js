@@ -630,6 +630,9 @@ export class GameEngine {
     this.currentPhase = null;
     this.completedPriorTasks = 0;
     this.totalChurchTasks = 0;
+    this.doorTiles = [];
+    this.lanternTiles = [];
+    this.phaseIntroTimer = 0;
 
     // Estado de minijuegos y red
     this.activeObjectIdx = null;
@@ -767,6 +770,7 @@ export class GameEngine {
     if (!ph) return;
     this.phaseIdx = idx;
     this.currentPhase = ph;
+    this.phaseIntroTimer = 2.8;
     this.triggeredEvents.clear();
     this.powerups = [];
     this.nextPowerupTimer = isInitial ? 14 : 10;
@@ -872,6 +876,8 @@ export class GameEngine {
 
     this.windowTiles = [];
     this.altarTiles = [];
+    this.doorTiles = [];
+    this.lanternTiles = [];
     const map = (this.currentPhase && this.currentPhase.map) || this.level.map;
 
     for (let r = 0; r < map.length; r++) {
@@ -882,6 +888,7 @@ export class GameEngine {
         const y = r * tileSize;
         if (ch === "V") this.windowTiles.push({ col: c, row: r, x, y });
         if (ch === "A") this.altarTiles.push({ col: c, row: r, x, y });
+        if (ch === "D") this.doorTiles.push({ col: c, row: r, x, y });
 
         if (ch === "G" || ch === "H") {
           mctx.fillStyle = (r + c) % 2 === 0 ? "#3c7e39" : "#40863d";
@@ -1038,6 +1045,37 @@ export class GameEngine {
               mctx.fillStyle = gl;
               mctx.fillRect(x, y, 10, tileSize);
             }
+          }
+        }
+      }
+    }
+
+    if (this.currentPhase && this.currentPhase.theme === "exterior") {
+      for (const lr of [1, 11]) {
+        for (const lc of [7, 10]) {
+          if (lr >= map.length || lc >= map[lr].length) continue;
+          const x = lc * tileSize;
+          const y = lr * tileSize;
+          if (lr === 1) {
+            const pxPost = lc === 7 ? x + 6 : x + 48;
+            this.lanternTiles.push({ x: pxPost + 5, y: y + 11 });
+            mctx.fillStyle = "#0f172a";
+            mctx.fillRect(pxPost + 3, y + 6, 4, 24);
+            mctx.fillRect(pxPost + 1, y + 4, 8, 3);
+            mctx.fillStyle = "#facc15";
+            mctx.fillRect(pxPost + 1, y + 7, 8, 8);
+            mctx.fillStyle = "#fef9c3";
+            mctx.fillRect(pxPost + 3, y + 9, 4, 4);
+          } else {
+            const pxPost = x + 27;
+            this.lanternTiles.push({ x: pxPost + 5, y: y + 14 });
+            mctx.fillStyle = "#0f172a";
+            mctx.fillRect(pxPost + 3, y + 12, 4, 26);
+            mctx.fillRect(pxPost + 1, y + 6, 8, 3);
+            mctx.fillStyle = "#facc15";
+            mctx.fillRect(pxPost + 1, y + 9, 8, 8);
+            mctx.fillStyle = "#fef9c3";
+            mctx.fillRect(pxPost + 3, y + 11, 4, 4);
           }
         }
       }
@@ -1811,6 +1849,7 @@ export class GameEngine {
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
     if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 0.6);
     if (this.blackoutFlicker > 0) this.blackoutFlicker = Math.max(0, this.blackoutFlicker - dt);
+    if (this.phaseIntroTimer > 0) this.phaseIntroTimer = Math.max(0, this.phaseIntroTimer - dt);
 
     if (this.pendingClaimTimer > 0) {
       this.pendingClaimTimer -= dt;
@@ -2049,6 +2088,12 @@ export class GameEngine {
       phaseTotal: Math.max(1, this.phases.length),
       phaseName: this.currentPhase ? this.currentPhase.name : this.level ? this.level.name : "",
       phaseTheme: this.currentPhase ? this.currentPhase.theme : "interior",
+      phasesList: this.phases.map((p, i) => ({
+        idx: i + 1,
+        name: p.name,
+        theme: p.theme,
+        state: i < this.phaseIdx ? "done" : i === this.phaseIdx ? "active" : "pending",
+      })),
       hasMateBuff: hasBuff,
       dashReady,
       dashCooldownRatio,
@@ -2148,7 +2193,7 @@ export class GameEngine {
     // 1. Mapa pre-renderizado
     ctx.drawImage(this.mapCanvas, 0, 0);
 
-    // 1a. Resplandor cálido de velas en el altar
+    // 1a. Resplandor cálido y llamas animadas de velas en el altar
     if (this.altarTiles.length && typeof ctx.createRadialGradient === "function") {
       const flicker = 0.88 + 0.12 * Math.sin(this.time * 7.5);
       for (const a of this.altarTiles) {
@@ -2160,6 +2205,31 @@ export class GameEngine {
         g.addColorStop(1, "rgba(251, 146, 60, 0)");
         ctx.fillStyle = g;
         ctx.fillRect(ax - 88, ay - 88, 176, 176);
+
+        for (const [ci, cxOff] of [14, 48].entries()) {
+          const sway = Math.round(Math.sin(this.time * 13 + a.col + ci * 2.1));
+          const tall = Math.sin(this.time * 17 + ci) > 0 ? 1 : 0;
+          const fx = a.x + cxOff + sway;
+          const fy = a.y + 2 - tall;
+          ctx.fillStyle = "#fb923c";
+          ctx.fillRect(fx - 2, fy, 5, 5 + tall);
+          ctx.fillStyle = "#fef08a";
+          ctx.fillRect(fx - 1, fy + 1, 3, 3);
+        }
+      }
+    }
+
+    // 1a-ext. Halo cálido en faroles coloniales de atrio/portón
+    if (this.lanternTiles.length && typeof ctx.createRadialGradient === "function") {
+      for (let i = 0; i < this.lanternTiles.length; i++) {
+        const ln = this.lanternTiles[i];
+        const pulse = 0.2 + 0.04 * Math.sin(this.time * 4.2 + i * 1.4);
+        const lg = ctx.createRadialGradient(ln.x, ln.y, 4, ln.x, ln.y, 58);
+        lg.addColorStop(0, `rgba(254, 240, 138, ${pulse.toFixed(3)})`);
+        lg.addColorStop(0.55, `rgba(251, 191, 36, ${(pulse * 0.45).toFixed(3)})`);
+        lg.addColorStop(1, "rgba(251, 191, 36, 0)");
+        ctx.fillStyle = lg;
+        ctx.fillRect(ln.x - 58, ln.y - 58, 116, 116);
       }
     }
 
@@ -2351,6 +2421,28 @@ export class GameEngine {
       }
     }
 
+    // 5c. Aviso en el portón exterior cuando falta solo 1 tarea para entrar
+    if (this.currentPhase && this.currentPhase.theme === "exterior" && this.doorTiles.length > 0) {
+      const rem = this.objects.filter((o) => o.type !== "mesa_mate" && o.state === "broken").length;
+      if (rem === 1) {
+        const doorX = this.doorTiles.reduce((s, d) => s + d.x + 32, 0) / this.doorTiles.length;
+        const doorY = this.doorTiles[0].y + 56 + Math.sin(this.time * 5.2) * 3;
+        const label = "🚪 ¡Última tarea antes de entrar!";
+        ctx.save();
+        ctx.font = "900 12px Nunito, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const tw = (typeof ctx.measureText === "function" ? ctx.measureText(label).width : 190) + 18;
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(doorX - tw / 2 - 2, doorY - 2, tw + 4, 28);
+        ctx.fillStyle = "rgba(20, 17, 31, 0.92)";
+        ctx.fillRect(doorX - tw / 2, doorY, tw, 24);
+        ctx.fillStyle = "#fef08a";
+        ctx.fillText(label, doorX, doorY + 12);
+        ctx.restore();
+      }
+    }
+
     // 6. Motas de luz flotantes, partículas y textos flotantes
     if (this.blackoutAlpha < 0.7) {
       const mAlphaBase = 0.22 * (1 - this.blackoutAlpha / 0.7);
@@ -2387,6 +2479,33 @@ export class GameEngine {
       ctx.globalAlpha = this.flashAlpha;
       ctx.fillStyle = "#fff7cc";
       ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
+    // 8. Cartel cinemático al iniciar cada fase o sector
+    if (this.phaseIntroTimer > 0 && this.currentPhase) {
+      const alpha = Math.min(1, this.phaseIntroTimer / 0.6);
+      const slide = (1 - Math.min(1, (2.8 - this.phaseIntroTimer) * 4)) * -12;
+      const title = `FASE ${this.phaseIdx + 1}/${Math.max(1, this.phases.length)} · ${this.currentPhase.name}`;
+      const sub = "¡A restaurar este sector en equipo!";
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "900 17px Nunito, sans-serif";
+      const tw = typeof ctx.measureText === "function" ? ctx.measureText(title).width : 280;
+      const pw = Math.max(290, tw + 46);
+      const px0 = Math.round(W / 2 - pw / 2);
+      const py0 = Math.round(28 + slide);
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillRect(px0 - 2, py0 - 2, pw + 4, 48);
+      ctx.fillStyle = "rgba(18, 14, 34, 0.92)";
+      ctx.fillRect(px0, py0, pw, 44);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fef08a";
+      ctx.fillText(title, W / 2, py0 + 16);
+      ctx.font = "800 12px Nunito, sans-serif";
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillText(sub, W / 2, py0 + 34);
       ctx.restore();
     }
   }

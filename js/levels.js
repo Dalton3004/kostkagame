@@ -693,6 +693,12 @@ export const ACHIEVEMENTS = [
   { id: "capitan_todas", icon: "👑", title: "Brigada Completa", desc: "Conseguí todas las estrellas en las 6 iglesias." },
   { id: "racha_fuego", icon: "🔥", title: "En Racha", desc: "Alcanzá un combo de equipo x3 o x4." },
   { id: "puntaje_oro", icon: "🏅", title: "Brigada de Oro", desc: "Superá los 1.500 puntos en una iglesia." },
+  {
+    id: "escuadron_completo",
+    icon: "🤝",
+    title: "Escuadrón Completo",
+    desc: "Completá una iglesia con los 4 servidores (Cata, Feli, Mati y Pili Villa) en equipo.",
+  },
 ];
 
 function emptyStats() {
@@ -702,6 +708,7 @@ function emptyStats() {
     specFixes: 0,
     matesServed: 0,
     blackoutsFixed: 0,
+    fullSquadWins: 0,
     bestCombo: 1,
     bestScore: 0,
     byType: {},
@@ -718,6 +725,7 @@ export function getStats() {
     specFixes: Number.isFinite(raw.specFixes) ? raw.specFixes : base.specFixes,
     matesServed: Number.isFinite(raw.matesServed) ? raw.matesServed : base.matesServed,
     blackoutsFixed: Number.isFinite(raw.blackoutsFixed) ? raw.blackoutsFixed : base.blackoutsFixed,
+    fullSquadWins: Number.isFinite(raw.fullSquadWins) ? raw.fullSquadWins : base.fullSquadWins,
     bestCombo: Number.isFinite(raw.bestCombo) ? raw.bestCombo : base.bestCombo,
     bestScore: Number.isFinite(raw.bestScore) ? raw.bestScore : base.bestScore,
     byType: raw.byType && typeof raw.byType === "object" ? { ...raw.byType } : {},
@@ -734,6 +742,7 @@ export function recordStatEvent({
   totalStars = null,
   maxCombo = 1,
   score = 0,
+  teamSize = 1,
 } = {}) {
   const st = getStats();
   if (type === "mesa_mate") {
@@ -747,6 +756,7 @@ export function recordStatEvent({
   }
   if (wonLevel) {
     st.gamesWon += 1;
+    if (teamSize >= 4) st.fullSquadWins += 1;
   }
   if (maxCombo > st.bestCombo) st.bestCombo = maxCombo;
   if (score > st.bestScore) st.bestScore = Math.round(score);
@@ -761,6 +771,7 @@ export function recordStatEvent({
     capitan_todas: allStars >= LEVELS.length * 3,
     racha_fuego: st.bestCombo >= 3,
     puntaje_oro: st.bestScore >= 1500,
+    escuadron_completo: st.fullSquadWins >= 1 || (wonLevel && teamSize >= 4),
   };
 
   const newlyUnlocked = [];

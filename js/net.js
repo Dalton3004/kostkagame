@@ -51,7 +51,7 @@ function cleanPlayerName(name) {
 
 function cleanBotCount(n) {
   const v = Math.floor(Number(n));
-  return Number.isFinite(v) ? Math.max(0, Math.min(2, v)) : 0;
+  return Number.isFinite(v) ? Math.max(0, Math.min(3, v)) : 0;
 }
 
 function isStaticHosting() {

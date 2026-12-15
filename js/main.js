@@ -577,6 +577,17 @@ async function init() {
       const choose = () => {
         if (isTaken || !session) return;
         soundFX.playSelect();
+        if (!session.online) {
+          const curName = (me?.name || playerNameEl.value || "").trim().toLowerCase();
+          const defaultCharNames = new Set(
+            Object.values(config.characters || {}).map((c) => String(c.name || "").trim().toLowerCase())
+          );
+          if (!curName || defaultCharNames.has(curName)) {
+            playerNameEl.value = cSpec.name;
+            savePlayerName(cSpec.name);
+            session.rename(cSpec.name);
+          }
+        }
         session.pick(cid);
       };
       card.addEventListener("click", choose);
@@ -691,6 +702,7 @@ async function init() {
   const scoreEl = document.getElementById("hud-score");
   const comboEl = document.getElementById("hud-combo");
   const levelTagEl = document.getElementById("hud-level-tag");
+  const phaseStepsEl = document.getElementById("hud-phase-steps");
   const hudRoomEl = document.getElementById("hud-room");
   const eventBannerEl = document.getElementById("hud-event-banner");
   const modalEl = document.getElementById("modal-result");
@@ -749,6 +761,7 @@ async function init() {
       phaseIdx = 1,
       phaseTotal = 1,
       phaseName = "",
+      phasesList = [],
       hasMateBuff,
       dashReady,
       dashCooldownRatio = 1,
@@ -763,6 +776,20 @@ async function init() {
         levelTagEl.textContent = phaseName
           ? `IGLESIA ${lvl ? lvl.id : 1}/${LEVELS.length} · FASE ${phaseIdx}/${phaseTotal}: ${phaseName}`
           : `IGLESIA ${lvl ? lvl.id : 1}/${LEVELS.length} · FASE ${phaseIdx}/${phaseTotal}`;
+        if (phaseStepsEl) {
+          phaseStepsEl.innerHTML = "";
+          const list = Array.isArray(phasesList) && phasesList.length
+            ? phasesList
+            : [{ idx: phaseIdx, name: phaseName || `Fase ${phaseIdx}`, theme: "interior", state: "active" }];
+          list.forEach((ph) => {
+            const pill = document.createElement("b");
+            pill.className = `phase-step-pill ${ph.state || "pending"}`;
+            const icon = ph.state === "done" ? "✓" : ph.theme === "exterior" ? "🌳" : "🏛️";
+            pill.textContent = `${icon} F${ph.idx}`;
+            pill.title = ph.name || `Fase ${ph.idx}`;
+            phaseStepsEl.appendChild(pill);
+          });
+        }
       }
       const t = formatTime(timeRemaining);
       if (t !== hudCache.time) {
@@ -872,6 +899,7 @@ async function init() {
           totalStars: getTotalStars(),
           maxCombo,
           score: sc,
+          teamSize: Array.isArray(rosterStats) ? rosterStats.length : 1,
         });
         showUnlockedAchievements(newlyUnlocked);
         refreshRankChip();
@@ -1003,7 +1031,7 @@ async function init() {
     const requestedBots = session.online
       ? Number(room?.botCount ?? session?.room?.botCount ?? 0)
       : Number(soloBotSelectEl?.value ?? session?.room?.botCount ?? 1);
-    const botCount = Math.max(0, Math.min(2, requestedBots || 0));
+    const botCount = Math.max(0, Math.min(3, requestedBots || 0));
     if (botCount > 0) {
       const used = new Set(roster.map((r) => r.charId));
       const avail = charIds.filter((cid) => !used.has(cid));

@@ -817,6 +817,40 @@ button:focus-visible,
   white-space: nowrap;
 }
 
+.hud-phase-steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.phase-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.65rem;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 12, 28, 0.65);
+  color: #cbd5e1;
+  line-height: 1.25;
+}
+
+.phase-step-pill.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.2);
+  color: #fef08a;
+}
+
+.phase-step-pill.done {
+  border-color: #4ade80;
+  background: rgba(74, 222, 128, 0.18);
+  color: #86efac;
+}
+
 .hud-center {
   flex: 1;
   max-width: 360px;
@@ -2161,6 +2195,12 @@ button:focus-visible,
 
 @media (orientation: landscape) and (max-height: 410px) {
   .hud-task-chips {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .hud-phase-steps {
     display: none;
   }
 }
