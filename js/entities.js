@@ -448,6 +448,51 @@ export const POWERUP_META = {
   campana: { icon: "🔔", name: "Campana Dorada", label: "Combo x4", color: "#c084fc" },
 };
 
+export const SKILL_META = {
+  pared_rota: {
+    icon: "🎨",
+    name: "Trazo Express",
+    desc: "Pinta al instante la pared más cercana.",
+    cooldown: 14,
+    color: "#f472b6",
+  },
+  sonido: {
+    icon: "🔊",
+    name: "Onda Acústica",
+    desc: "Calibra el sonido más cercano al instante.",
+    cooldown: 14,
+    color: "#38bdf8",
+  },
+  panel_electrico: {
+    icon: "⚡",
+    name: "Choque Maestro",
+    desc: "Reconecta un tablero eléctrico al instante.",
+    cooldown: 15,
+    color: "#facc15",
+  },
+  banco: {
+    icon: "🔨",
+    name: "Martillazo Pro",
+    desc: "Clava el banco más cercano de un golpe.",
+    cooldown: 14,
+    color: "#fb923c",
+  },
+  mancha: {
+    icon: "🧹",
+    name: "Barrido Turbo",
+    desc: "Limpia hasta 2 manchas al instante + impulso.",
+    cooldown: 13,
+    color: "#2dd4bf",
+  },
+  mesa_mate: {
+    icon: "🧉",
+    name: "Ronda Dorada",
+    desc: "Activa velocidad de mate para todo el equipo.",
+    cooldown: 15,
+    color: "#4ade80",
+  },
+};
+
 export class PowerUp {
   constructor({ id, kind, col, row, tileSize }) {
     this.id = id;
@@ -625,6 +670,11 @@ export class Player {
     this.slipVelX = 0;
     this.slipVelY = 0;
 
+    // Habilidad activa única [Q]
+    this.skillMeta = SKILL_META[this.specialty] || SKILL_META.banco;
+    this.skillMaxCooldown = this.skillMeta.cooldown || 14;
+    this.skillCooldown = 0;
+
     // Estado de IA para Compa Bot
     this.botTargetIdx = null;
     this.botFxCooldown = 0;
@@ -728,6 +778,7 @@ export class Player {
     if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
+    if (this.skillCooldown > 0) this.skillCooldown = Math.max(0, this.skillCooldown - dt);
     if (this.slipTimer > 0) this.slipTimer = Math.max(0, this.slipTimer - dt);
 
     if (this.busy) {

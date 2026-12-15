@@ -12,7 +12,7 @@ import {
   getBrigadeRank,
   resetProgress,
 } from "./levels.js";
-import { OBJECT_LABELS, PLAYER_COLORS } from "./entities.js";
+import { OBJECT_LABELS, PLAYER_COLORS, SKILL_META } from "./entities.js";
 import { SoundFX, InputHandler, GameEngine } from "./engine.js";
 import { MinigameManager } from "./minigames.js";
 import {
@@ -179,7 +179,8 @@ async function init() {
   input.bindTouchControls(
     document.getElementById("virtual-dpad"),
     document.getElementById("btn-mobile-action"),
-    document.getElementById("btn-mobile-dash")
+    document.getElementById("btn-mobile-dash"),
+    document.getElementById("btn-mobile-skill")
   );
 
   const mgOverlayEl = document.getElementById("minigame-overlay");
@@ -574,6 +575,14 @@ async function init() {
           : `⚡ Ventaja en ${specObj ? specObj.name : cSpec.specialty}`;
       card.appendChild(bonusEl);
 
+      const sk = SKILL_META[cSpec.specialty] || SKILL_META.banco;
+      if (sk) {
+        const skillEl = document.createElement("div");
+        skillEl.className = "char-bonus";
+        skillEl.textContent = `${sk.icon} Poder [Q]: ${sk.name}`;
+        card.appendChild(skillEl);
+      }
+
       const choose = () => {
         if (isTaken || !session) return;
         soundFX.playSelect();
@@ -709,6 +718,12 @@ async function init() {
   const modalEl = document.getElementById("modal-result");
   const actionBtnEl = document.getElementById("btn-mobile-action");
   const dashBtnEl = document.getElementById("btn-mobile-dash");
+  const skillBtnEl = document.getElementById("btn-mobile-skill");
+  const mobileSkillIconEl = document.getElementById("mobile-skill-icon");
+  const mobileSkillLabelEl = document.getElementById("mobile-skill-label");
+  const hudSkillBtnEl = document.getElementById("btn-hud-skill");
+  const hudSkillIconEl = document.getElementById("hud-skill-icon");
+  const hudSkillNameEl = document.getElementById("hud-skill-name");
   const actionLabelEl = document.getElementById("action-label");
   const retryBtn = document.getElementById("btn-retry-level");
   const nextBtn = document.getElementById("btn-next-level");
@@ -726,6 +741,10 @@ async function init() {
     score: -1,
     combo: -1,
     dashReady: null,
+    dashPct: -1,
+    skillReady: null,
+    skillPct: -1,
+    skillKey: "",
     chipsKey: "",
     phaseKey: "",
     squadKey: "",
@@ -768,6 +787,11 @@ async function init() {
       hasMateBuff,
       dashReady,
       dashCooldownRatio = 1,
+      skillReady = true,
+      skillCooldownRatio = 1,
+      skillIcon = "⚡",
+      skillName = "Poder",
+      skillColor = "#c084fc",
       score = 0,
       combo = 1,
       taskBreakdown,
@@ -862,6 +886,34 @@ async function init() {
           dashBtnEl.style.setProperty("--dash-pct", `${dpct}%`);
         }
       }
+      const sr = !!skillReady;
+      const spct = Math.max(0, Math.min(100, Math.round((skillCooldownRatio ?? (sr ? 1 : 0)) * 100)));
+      const sKey = `${skillIcon}|${skillName}|${skillColor}`;
+      if (skillBtnEl) {
+        if (sr !== hudCache.skillReady) {
+          hudCache.skillReady = sr;
+          skillBtnEl.classList.toggle("ready", sr);
+        }
+        if (spct !== hudCache.skillPct) {
+          hudCache.skillPct = spct;
+          skillBtnEl.style.setProperty("--skill-pct", `${spct}%`);
+        }
+        if (sKey !== hudCache.skillKey) {
+          if (mobileSkillIconEl) mobileSkillIconEl.textContent = skillIcon;
+          if (mobileSkillLabelEl) mobileSkillLabelEl.textContent = skillName.split(" ")[0].toUpperCase();
+        }
+      }
+      if (hudSkillBtnEl) {
+        hudSkillBtnEl.classList.toggle("ready", sr);
+        hudSkillBtnEl.classList.toggle("cooldown", !sr);
+        hudSkillBtnEl.style.setProperty("--skill-pct", `${spct}%`);
+        if (sKey !== hudCache.skillKey) {
+          if (hudSkillIconEl) hudSkillIconEl.textContent = skillIcon;
+          if (hudSkillNameEl) hudSkillNameEl.textContent = skillName;
+          hudSkillBtnEl.title = `Habilidad especial (${skillName}) [Q]`;
+        }
+      }
+      if (sKey !== hudCache.skillKey) hudCache.skillKey = sKey;
       if (Array.isArray(taskBreakdown)) {
         const key = taskBreakdown.map((c) => `${c.type}:${c.remaining}/${c.total}`).join("|");
         if (key !== hudCache.chipsKey) {
@@ -1340,6 +1392,15 @@ async function init() {
       btn.blur();
     });
   });
+
+  const hudSkillTrigger = document.getElementById("btn-hud-skill");
+  if (hudSkillTrigger) {
+    hudSkillTrigger.addEventListener("click", () => {
+      soundFX.ensureContext();
+      engine.usePlayerSkill();
+      hudSkillTrigger.blur();
+    });
+  }
 
   // ===================== MODAL AJUSTES =====================
   const setMusicVolEl = document.getElementById("set-music-vol");

@@ -1,5 +1,5 @@
 import { TILE_CODES, SOLID_TILES, DIFFICULTIES, getStarRating, getTimeLimit } from "./levels.js";
-import { ChurchObject, ParticleFX, FloatingText, PowerUp, Player, PLAYER_COLORS, OBJECT_LABELS } from "./entities.js";
+import { ChurchObject, ParticleFX, FloatingText, PowerUp, Player, PLAYER_COLORS, OBJECT_LABELS, SKILL_META } from "./entities.js";
 
 const PREFERS_REDUCED_MOTION =
   typeof window !== "undefined" &&
@@ -362,13 +362,14 @@ export class InputHandler {
     if (this.dpadButtons) this.dpadButtons.forEach((b) => b.classList.remove("pressed"));
     if (this.actionBtnEl) this.actionBtnEl.classList.remove("pressed");
     if (this.dashBtnEl) this.dashBtnEl.classList.remove("pressed");
+    if (this.skillBtnEl) this.skillBtnEl.classList.remove("pressed");
   }
 
   /**
    * D-Pad de superficie única: permite deslizar el dedo entre direcciones sin levantarlo
    * (incluye diagonales). El botón de acción rastrea su propio pointerId para multitouch.
    */
-  bindTouchControls(dpadEl, actionBtnEl, dashBtnEl = null) {
+  bindTouchControls(dpadEl, actionBtnEl, dashBtnEl = null, skillBtnEl = null) {
     if (!dpadEl || !actionBtnEl) return;
     this.actionBtnEl = actionBtnEl;
     this.dpadButtons = Array.from(dpadEl.querySelectorAll(".dpad-btn"));
@@ -484,6 +485,26 @@ export class InputHandler {
       dashBtnEl.addEventListener("pointercancel", endDash);
       dashBtnEl.addEventListener("contextmenu", (e) => e.preventDefault());
     }
+
+    if (skillBtnEl) {
+      this.skillBtnEl = skillBtnEl;
+      let skillPointer = null;
+      skillBtnEl.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.lastInputType = "touch";
+        skillPointer = e.pointerId;
+        this.justPressed.add("TouchSkill");
+        skillBtnEl.classList.add("pressed");
+      });
+      const endSkill = (e) => {
+        if (skillPointer !== null && e.pointerId !== skillPointer) return;
+        skillPointer = null;
+        skillBtnEl.classList.remove("pressed");
+      };
+      skillBtnEl.addEventListener("pointerup", endSkill);
+      skillBtnEl.addEventListener("pointercancel", endSkill);
+      skillBtnEl.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
   }
 
   snapshot() {
@@ -513,6 +534,7 @@ export class InputHandler {
       actionP: jp.has("Space") || jp.has("KeyE") || jp.has("Enter") || jp.has("TouchAction"),
       actionR: this.justReleasedAction,
       dashP: jp.has("ShiftLeft") || jp.has("ShiftRight") || jp.has("KeyK") || jp.has("TouchDash"),
+      skillP: jp.has("KeyQ") || jp.has("KeyF") || jp.has("TouchSkill"),
       escP: jp.has("Escape"),
       pauseP: jp.has("KeyP") || jp.has("Escape"),
       emote1P: jp.has("Digit1") || jp.has("Numpad1"),
@@ -1360,12 +1382,122 @@ export class GameEngine {
       touch,
       speedMult,
       soundFX: this.soundFX,
+      onCrit: () => this.onMinigameCrit(idx),
       onProgress: (p) => {
         if (this.localPlayer) this.localPlayer.workProgress = p;
       },
       onSuccess: () => this.onMinigameSuccess(idx),
       onCancel: () => this.onMinigameCancel(idx),
     });
+  }
+
+  onMinigameCrit(idx) {
+    if (!this.running || !this.localPlayer) return;
+    const obj = idx != null ? this.objects[idx] : null;
+    this.score += 100;
+    this.soundFX.playPowerup();
+    this.flashAlpha = 0.16;
+    const tx = obj ? obj.centerX : this.localPlayer.x + 32;
+    const ty = obj ? obj.y - 8 : this.localPlayer.y - 10;
+    this.context.spawnFX("star", tx, ty + 20);
+    this.context.addFloatingText("⚡ ¡PERFECTO! +100 pts", tx, ty, "#38bdf8");
+    this.updateHUD();
+  }
+
+  usePlayerSkill() {
+    if (!this.running || this.paused || !this.localPlayer) return false;
+    const lp = this.localPlayer;
+    if (lp.busy || lp.skillCooldown > 0) return false;
+    if (this.minigames && this.minigames.isOpen) return false;
+
+    const meta = lp.skillMeta || SKILL_META[lp.specialty] || SKILL_META.banco;
+    lp.skillCooldown = lp.mateBuffTimer > 0 ? lp.skillMaxCooldown * 0.75 : lp.skillMaxCooldown;
+    lp.triggerEmote(`${meta.icon} ¡${meta.name}!`, 2.0);
+    this.pings.push({
+      x: lp.x + 32,
+      y: lp.y + 44,
+      color: meta.color || "#c084fc",
+      elapsed: 0,
+      duration: 0.9,
+    });
+    this.soundFX.playPowerup();
+    this.shake(4, 0.18);
+
+    if (this.isHost || !this.session || !this.session.online) {
+      this.hostApplySkill(lp);
+    } else {
+      this.session.sendGame({ k: "skill" }, "host");
+    }
+    this.updateHUD();
+    return true;
+  }
+
+  hostApplySkill(player) {
+    if (!this.running || !player) return;
+    const lc = player.getCenter();
+    const findClosestBroken = (pred, maxRange = Infinity) => {
+      let bestIdx = -1;
+      let bestDist = maxRange;
+      for (let i = 0; i < this.objects.length; i++) {
+        const o = this.objects[i];
+        if (!pred(o)) continue;
+        const d = Math.hypot(o.centerX - lc.x, o.centerY - lc.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    };
+
+    let fixedAny = false;
+    if (player.specialty === "mancha") {
+      // Iri: Barrido Turbo limpia hasta 2 manchas al instante + impulso
+      for (let count = 0; count < 2; count++) {
+        let idx = findClosestBroken(
+          (o) => o.type === "mancha" && o.state === "broken" && (!o.claimedBy || o.claimedBy === player.id),
+          260
+        );
+        if (idx < 0) {
+          idx = findClosestBroken((o) => o.type === "mancha" && o.state === "broken" && !o.claimedBy);
+        }
+        if (idx >= 0) {
+          this.hostApplyFix(idx, player.id, true);
+          fixedAny = true;
+        }
+      }
+      player.mateBuffTimer = Math.max(player.mateBuffTimer, 5);
+    } else if (player.specialty !== "mesa_mate") {
+      let idx = findClosestBroken(
+        (o) => o.type === player.specialty && o.state === "broken" && (!o.claimedBy || o.claimedBy === player.id),
+        280
+      );
+      if (idx < 0) {
+        idx = findClosestBroken((o) => o.type === player.specialty && o.state === "broken" && !o.claimedBy);
+      }
+      if (idx >= 0) {
+        this.hostApplyFix(idx, player.id, true);
+        fixedAny = true;
+      }
+    }
+
+    if (!fixedAny) {
+      const nearAny = findClosestBroken(
+        (o) => o.type !== "mesa_mate" && o.state === "broken" && (!o.claimedBy || o.claimedBy === player.id),
+        180
+      );
+      if (nearAny >= 0) {
+        this.hostApplyFix(nearAny, player.id, false);
+      } else {
+        for (const pl of this.players) {
+          pl.mateBuffTimer = Math.max(pl.mateBuffTimer, 6);
+        }
+        this.score += 100;
+        const meta = player.skillMeta || SKILL_META[player.specialty] || SKILL_META.banco;
+        this.context.addFloatingText(`${meta.icon} ¡Impulso de Brigada! +100`, lc.x, player.y - 10, meta.color || "#4ade80");
+      }
+    }
+    this.stateDirty = true;
   }
 
   onMinigameSuccess(idx) {
@@ -1646,6 +1778,16 @@ export class GameEngine {
           p.triggerEmote(txt);
           this.soundFX.playEmote();
           this.applyTacticalEmote(Number(d.c), p);
+        }
+        break;
+      }
+      case "skill": {
+        if (!this.isHost) return;
+        const p = this.playersById.get(from);
+        if (p) {
+          const meta = p.skillMeta || SKILL_META[p.specialty] || SKILL_META.banco;
+          p.triggerEmote(`${meta.icon} ¡${meta.name}!`, 2.0);
+          this.hostApplySkill(p);
         }
         break;
       }
@@ -1977,8 +2119,12 @@ export class GameEngine {
       } else {
         this.minigames.update(dt, activeControls);
       }
-    } else if (activeControls.actionP && this.localPlayer && this.localPlayer.nearbyTarget) {
-      this.requestInteract(this.localPlayer.nearbyTarget);
+    } else {
+      if (activeControls.actionP && this.localPlayer && this.localPlayer.nearbyTarget) {
+        this.requestInteract(this.localPlayer.nearbyTarget);
+      } else if (activeControls.skillP && this.localPlayer) {
+        this.usePlayerSkill();
+      }
     }
 
     for (const p of this.particles) p.update(dt);
@@ -2093,6 +2239,19 @@ export class GameEngine {
       ? Math.max(0, Math.min(1, 1 - this.localPlayer.dashCooldown / maxDashCd))
       : 1;
 
+    const skillMeta =
+      (this.localPlayer && (this.localPlayer.skillMeta || SKILL_META[this.localPlayer.specialty])) || SKILL_META.banco;
+    const skillMaxCd = (this.localPlayer && this.localPlayer.skillMaxCooldown) || skillMeta.cooldown || 14;
+    const skillReady = !!(
+      this.localPlayer &&
+      this.localPlayer.skillCooldown <= 0 &&
+      !this.localPlayer.busy &&
+      !(this.minigames && this.minigames.isOpen)
+    );
+    const skillCooldownRatio = this.localPlayer
+      ? Math.max(0, Math.min(1, 1 - this.localPlayer.skillCooldown / skillMaxCd))
+      : 1;
+
     const byType = new Map();
     for (const o of tasks) {
       if (!byType.has(o.type)) {
@@ -2134,6 +2293,11 @@ export class GameEngine {
       hasMateBuff: hasBuff,
       dashReady,
       dashCooldownRatio,
+      skillReady,
+      skillCooldownRatio,
+      skillIcon: skillMeta.icon || "⚡",
+      skillName: skillMeta.name || "Poder",
+      skillColor: skillMeta.color || "#c084fc",
       score: this.score,
       combo: this.combo,
       comboRatio: this.comboTimer / this.COMBO_WINDOW,

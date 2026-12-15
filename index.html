@@ -222,6 +222,7 @@
         <button type="button" class="emote-btn" data-emote="2" title="2 · ¡Yo me encargo!"><span>⚡</span><b>Mío</b><small>2</small></button>
         <button type="button" class="emote-btn" data-emote="3" title="3 · ¡Hora del mate!"><span>🧉</span><b>Mate</b><small>3</small></button>
         <button type="button" class="emote-btn" data-emote="4" title="4 · ¡Vamos equipo!"><span>🙌</span><b>Ánimo</b><small>4</small></button>
+        <button id="btn-hud-skill" type="button" class="emote-btn skill-hud-btn ready" title="Tecla Q · Habilidad Especial"><span id="hud-skill-icon">⚡</span><b id="hud-skill-name">Poder</b><small>Q</small></button>
         <div id="hud-squad-strip" class="hud-squad-strip" aria-label="Estado en vivo del escuadrón"></div>
       </div>
 
@@ -245,6 +246,10 @@
         </div>
 
       <div class="mobile-actions-group">
+        <button id="btn-mobile-skill" type="button" class="skill-btn ready" aria-label="Habilidad especial" tabindex="-1">
+          <span id="mobile-skill-icon">⚡</span>
+          <small id="mobile-skill-label">PODER</small>
+        </button>
         <button id="btn-mobile-dash" type="button" class="dash-btn" aria-label="Correr rápido" tabindex="-1">
           <span>🏃</span>
           <small>CORRER</small>

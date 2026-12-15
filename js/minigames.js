@@ -74,19 +74,20 @@ export class MinigameManager {
   flashPanel(kind) {
     const p = this.dom.panel;
     if (!p) return;
-    p.classList.remove("hit-good", "hit-bad");
+    p.classList.remove("hit-good", "hit-bad", "hit-crit");
     void p.offsetWidth;
-    p.classList.add(kind === "good" ? "hit-good" : "hit-bad");
+    p.classList.add(kind === "crit" ? "hit-crit" : kind === "good" ? "hit-good" : "hit-bad");
     clearTimeout(this.feedbackTimer);
     this.feedbackTimer = setTimeout(() => {
-      p.classList.remove("hit-good", "hit-bad");
-    }, 260);
+      p.classList.remove("hit-good", "hit-bad", "hit-crit");
+    }, 280);
   }
 
-  open({ type, specialist = false, mate = false, touch = false, speedMult = 1, practice = false, soundFX = null, onProgress, onSuccess, onCancel }) {
+  open({ type, specialist = false, mate = false, touch = false, speedMult = 1, practice = false, soundFX = null, onCrit = null, onProgress, onSuccess, onCancel }) {
     this.close(true);
 
     this.soundFX = soundFX;
+    this.onCrit = onCrit || null;
     this.onProgress = onProgress;
     this.onSuccess = onSuccess;
     this.onCancel = onCancel;
@@ -132,13 +133,14 @@ export class MinigameManager {
     if (!this.active && this.dom.overlay.classList.contains("hidden")) return;
     const cb = !silent ? this.onCancel : null;
     this.active = null;
+    this.onCrit = null;
     this.stageDown = false;
     this.stageJustPressed = false;
     this.stageJustReleased = false;
     this.dom.stage.innerHTML = "";
     this.dom.overlay.classList.add("hidden");
     clearTimeout(this.feedbackTimer);
-    if (this.dom.panel) this.dom.panel.classList.remove("hit-good", "hit-bad");
+    if (this.dom.panel) this.dom.panel.classList.remove("hit-good", "hit-bad", "hit-crit");
     if (cb) cb();
   }
 
@@ -228,6 +230,10 @@ export class MinigameManager {
     const zone = document.createElement("div");
     zone.className = "mg-hammer-zone";
 
+    const critEl = document.createElement("div");
+    critEl.className = "mg-hammer-crit";
+    zone.appendChild(critEl);
+
     const marker = document.createElement("div");
     marker.className = "mg-hammer-cursor";
 
@@ -245,19 +251,23 @@ export class MinigameManager {
       zone.style.left = `${(zoneCenter - half) * 100}%`;
       zone.style.width = `${zoneWidth * 100}%`;
     };
-    const renderStatus = () => {
-      status.textContent = `Clavos: ${"🔨".repeat(hits)}${"▫️".repeat(hitsNeeded - hits)} (${hits}/${hitsNeeded})`;
+    const renderStatus = (critHit = false) => {
+      const base = `Clavos: ${"🔨".repeat(hits)}${"▫️".repeat(Math.max(0, hitsNeeded - hits))} (${hits}/${hitsNeeded})`;
+      status.textContent = critHit ? `⚡ ¡CLAVO PERFECTO! (x2) · ${base}` : base;
     };
     placeZone();
-    renderStatus();
+    renderStatus(false);
 
     const sfx = this.soundFX;
     const flash = (k) => this.flashPanel(k);
+    const fireCrit = () => {
+      if (this.onCrit) this.onCrit();
+    };
 
     return {
       hint: touch
-        ? "Tocá el área o 🛠️ justo cuando la aguja pasa por la zona verde"
-        : "Presioná ESPACIO (o clic) cuando la aguja esté en la zona verde",
+        ? "Tocá en la zona verde (centro dorado = ¡CRÍTICO x2!)"
+        : "Presioná ESPACIO en la zona verde (centro dorado = ¡CRÍTICO x2!)",
       update(dt, inp) {
         cursor += dir * speed * dt;
         if (cursor >= 1) {
@@ -271,13 +281,16 @@ export class MinigameManager {
 
         if (inp.actionP) {
           const half = zoneWidth / 2;
-          if (Math.abs(cursor - zoneCenter) <= half + 0.015) {
-            hits++;
+          const dist = Math.abs(cursor - zoneCenter);
+          if (dist <= half + 0.015) {
+            const isCrit = dist <= zoneWidth * 0.18 + 0.008;
+            hits = Math.min(hitsNeeded, hits + (isCrit ? 2 : 1));
             speed *= 1.12;
             zoneCenter = 0.22 + Math.random() * 0.56;
             placeZone();
-            renderStatus();
-            flash("good");
+            renderStatus(isCrit);
+            flash(isCrit ? "crit" : "good");
+            if (isCrit) fireCrit();
             if (sfx && hits < hitsNeeded) sfx.playHit();
           } else {
             flash("bad");
@@ -485,30 +498,38 @@ export class MinigameManager {
     const band = document.createElement("div");
     band.className = "mg-paint-band";
 
+    const critEl = document.createElement("div");
+    critEl.className = "mg-paint-crit";
+    band.appendChild(critEl);
+
     const actionPill = document.createElement("div");
     actionPill.className = "mg-action-pill";
-    actionPill.textContent = isMate ? "🧉 Mantener y soltar a punto" : "🖌️ Mantener y soltar en lo dorado";
+    actionPill.textContent = isMate ? "🧉 Mantener y soltar a punto" : "🖌️ Soltar en lo dorado (centro = ¡CRÍTICO!)";
 
     bar.append(band, fill);
     wrap.append(status, bar, actionPill);
     this.dom.stage.appendChild(wrap);
 
-    const refresh = () => {
+    const refresh = (critHit = false) => {
       band.style.left = `${bandStart * 100}%`;
       band.style.width = `${bandWidth * 100}%`;
-      status.textContent = isMate
+      const base = isMate
         ? "Llená el mate hasta la franja verde y soltá"
         : `Pasadas de rodillo: ${round} / ${rounds}`;
+      status.textContent = critHit ? `⚡ ¡TRAZO PERFECTO! (x2) · ${base}` : base;
     };
-    refresh();
+    refresh(false);
 
     const sfx = this.soundFX;
     const flash = (k) => this.flashPanel(k);
+    const fireCrit = () => {
+      if (this.onCrit) this.onCrit();
+    };
 
     return {
       hint: touch
-        ? "Mantené apretado el área o 🛠️ y soltá dentro de la franja marcada"
-        : "Mantené ESPACIO (o clic) y soltá justo dentro de la franja",
+        ? "Mantené apretado y soltá en la franja (centro dorado = ¡CRÍTICO!)"
+        : "Mantené ESPACIO y soltá justo en la franja (centro dorado = ¡CRÍTICO!)",
       update(dt, inp) {
         if (inp.action) {
           holding = true;
@@ -525,10 +546,13 @@ export class MinigameManager {
           holding = false;
           charge = 0;
           if (c >= bandStart - 0.015 && c <= bandStart + bandWidth + 0.015) {
-            round++;
+            const bandMid = bandStart + bandWidth * 0.5;
+            const isCrit = Math.abs(c - bandMid) <= bandWidth * 0.18 + 0.008;
+            round = Math.min(rounds, round + (isCrit ? 2 : 1));
             pickBand();
-            refresh();
-            flash("good");
+            refresh(isCrit);
+            flash(isCrit ? "crit" : "good");
+            if (isCrit) fireCrit();
             if (sfx && round < rounds) sfx.playHit();
           } else if (c > 0.03) {
             flash("bad");
@@ -567,6 +591,10 @@ export class MinigameManager {
     zone.style.left = `${(0.5 - tolerance) * 100}%`;
     zone.style.width = `${tolerance * 2 * 100}%`;
 
+    const critEl = document.createElement("div");
+    critEl.className = "mg-tune-crit";
+    zone.appendChild(critEl);
+
     const pin = document.createElement("div");
     pin.className = "mg-tune-needle";
 
@@ -600,10 +628,15 @@ export class MinigameManager {
     wrap.append(status, track, btns);
     this.dom.stage.appendChild(wrap);
 
+    const fireCrit = () => {
+      if (this.onCrit) this.onCrit();
+    };
+    let tuneCritFired = false;
+
     return {
       hint: touch
-        ? "Mantené la aguja en la zona azul con ◀ / ▶ o tocando los botones"
-        : "Centrá la aguja con A / D (o ◀ / ▶) hasta completar la sintonía",
+        ? "Mantené la aguja en la zona azul (centro dorado = ¡x1.5!)"
+        : "Centrá la aguja con A / D (centro dorado = ¡x1.5!)",
       update(dt, inp) {
         t += dt;
         // Deriva orgánica suave que intenta sacar la aguja del centro
@@ -617,16 +650,26 @@ export class MinigameManager {
         }
 
         needle = clamp(needle + (drift + control * 1.15) * dt, 0.03, 0.97);
-        const inZone = Math.abs(needle - 0.5) <= tolerance;
+        const distCenter = Math.abs(needle - 0.5);
+        const inZone = distCenter <= tolerance;
+        const inCrit = distCenter <= tolerance * 0.35;
         if (inZone) {
-          heldTime = Math.min(holdNeeded, heldTime + dt);
+          heldTime = Math.min(holdNeeded, heldTime + dt * (inCrit ? 1.5 : 1.0));
+          if (inCrit && !tuneCritFired && heldTime >= holdNeeded * 0.7) {
+            tuneCritFired = true;
+            fireCrit();
+          }
         } else {
           heldTime = Math.max(0, heldTime - dt * 0.35);
         }
 
         pin.style.left = `${needle * 100}%`;
         track.classList.toggle("locked", inZone);
-        status.textContent = inZone ? "🔊 ¡Señal estable! Mantenela ahí" : "📡 Buscando frecuencia...";
+        status.textContent = inCrit
+          ? "⚡ ¡Frecuencia Perfecta! (x1.5)"
+          : inZone
+            ? "🔊 ¡Señal estable! Mantenela ahí"
+            : "📡 Buscando frecuencia...";
         return heldTime / holdNeeded;
       },
     };
