@@ -399,6 +399,8 @@ export class LocalSession extends Emitter {
   constructor(name, levelIdx = 0, difficulty = "normal") {
     super();
     this.online = false;
+    this.mode = "local";
+    this.rttMs = 0;
     this.selfId = "local";
     this.room = {
       code: null,
@@ -466,6 +468,16 @@ export class LocalSession extends Emitter {
     });
   }
 
+  sendChat(text) {
+    const clean = String(text || "").trim().slice(0, 32);
+    if (!clean) return;
+    this.emit("chat", {
+      from: this.selfId,
+      name: this.room.players[0]?.name || "Servidor",
+      text: clean,
+    });
+  }
+
   sendGame() {
     /* sin red: nada que enviar */
   }
@@ -478,7 +490,8 @@ export class LocalSession extends Emitter {
 // ----------------------------------------------------------------------------
 // Sesión online por salas (WebSocket dedicado o Cloud Serverless MQTT/WSS).
 // Eventos: lobby(room) · start({levelIdx, room}) · game(from, data) · left({id,name})
-//          toLobby() · error({code,msg}) · closed()
+//          toLobby() · ping(rttMs) · chat({from,text}) · reconnecting({code})
+//          error({code,msg}) · closed()
 // ----------------------------------------------------------------------------
 export class OnlineSession extends Emitter {
   constructor(url = getServerUrl(), options = {}) {
@@ -493,6 +506,11 @@ export class OnlineSession extends Emitter {
     this.selfId = null;
     this.selfName = "Servidor";
     this.room = null;
+    this.rttMs = null;
+    this.hbTimer = null;
+    this.hbInitTimer = null;
+    this.peerLastSeen = new Map();
+    this._reconnecting = false;
     this.dirTimer = null;
     this.closedByUser = false;
     this._cloudJoinedResolve = null;
@@ -506,6 +524,113 @@ export class OnlineSession extends Emitter {
 
   get players() {
     return this.room ? this.room.players : [];
+  }
+
+  _recordPing(ts) {
+    const t = Number(ts);
+    if (!Number.isFinite(t) || t <= 0) return;
+    const sample = Math.max(1, Math.min(9999, Date.now() - t));
+    this.rttMs = this.rttMs == null ? sample : Math.round(this.rttMs * 0.6 + sample * 0.4);
+    this.emit("ping", this.rttMs);
+  }
+
+  _sendHeartbeatOnce() {
+    if (this.closedByUser || !this.room) return;
+    if (this.mode === "ws") {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.sendWs({ t: "ping", ts: Date.now() });
+      }
+    } else if (this.mode === "cloud" && this.bus) {
+      this._publishRoom("hb", { from: this.selfId, ts: Date.now() });
+      this._checkStaleCloudPeers();
+    }
+  }
+
+  _startHeartbeat() {
+    this._stopHeartbeat();
+    this.hbInitTimer = setTimeout(() => {
+      this.hbInitTimer = null;
+      this._sendHeartbeatOnce();
+    }, 180);
+    this.hbTimer = setInterval(() => this._sendHeartbeatOnce(), 3500);
+  }
+
+  _stopHeartbeat() {
+    if (this.hbInitTimer) {
+      clearTimeout(this.hbInitTimer);
+      this.hbInitTimer = null;
+    }
+    if (this.hbTimer) {
+      clearInterval(this.hbTimer);
+      this.hbTimer = null;
+    }
+  }
+
+  _checkStaleCloudPeers() {
+    if (this.mode !== "cloud" || !this.room || !Array.isArray(this.room.players)) return;
+    const now = Date.now();
+    for (const p of [...this.room.players]) {
+      if (p.id === this.selfId) continue;
+      if (!this.peerLastSeen.has(p.id)) {
+        this.peerLastSeen.set(p.id, now);
+        continue;
+      }
+      const last = this.peerLastSeen.get(p.id);
+      if (now - last <= 15000) continue;
+      if (p.id === this.room.hostId) {
+        const nextHost = this.room.players.find((x) => x.id !== p.id);
+        if (nextHost && nextHost.id === this.selfId) {
+          this.room.players = this.room.players.filter((x) => x.id !== p.id);
+          this.room.hostId = this.selfId;
+          this.peerLastSeen.delete(p.id);
+          this._startDirHeartbeat();
+          this._publishRoom("room_sync", { room: this.room });
+          this.emit("left", { id: p.id, name: p.name });
+          this.emit("lobby", this.room);
+        }
+      } else if (this.isHost) {
+        this.room.players = this.room.players.filter((x) => x.id !== p.id);
+        this.peerLastSeen.delete(p.id);
+        this._publishDir(false);
+        this._publishRoom("room_sync", { room: this.room });
+        this.emit("left", { id: p.id, name: p.name });
+        this.emit("lobby", this.room);
+      }
+    }
+  }
+
+  async _handleUnexpectedDisconnect() {
+    if (this.closedByUser || this._reconnecting) return;
+    const targetCode = this.room && this.room.code ? this.room.code : null;
+    this._stopHeartbeat();
+    this._stopDirHeartbeat();
+    if (!targetCode) {
+      this.emit("closed");
+      return;
+    }
+    this._reconnecting = true;
+    const wasName = this.selfName;
+    const prevRoom = this.room;
+    this.emit("reconnecting", { code: targetCode });
+    try {
+      if (this.bus) {
+        try {
+          this.bus.close();
+        } catch {
+          /* ignorar */
+        }
+        this.bus = null;
+      }
+      this.ws = null;
+      await this.connect(4000);
+      if (this.closedByUser) return;
+      await this.joinRoom(targetCode, wasName);
+    } catch {
+      this.room = prevRoom;
+      if (!this.closedByUser) this.emit("closed");
+    } finally {
+      this._reconnecting = false;
+    }
   }
 
   async connect(timeoutMs = 6000) {
@@ -564,20 +689,27 @@ export class OnlineSession extends Emitter {
           reject(new Error("closed"));
           return;
         }
-        if (!this.closedByUser) this.emit("closed");
+        if (this.ws !== ws) return;
+        if (!this.closedByUser) this._handleUnexpectedDisconnect();
       });
-      ws.addEventListener("message", (e) => this.handleWsMessage(e.data));
+      ws.addEventListener("message", (e) => {
+        if (this.ws === ws) this.handleWsMessage(e.data);
+      });
     });
   }
 
   async _connectCloud(timeoutMs) {
-    this.bus = this.busFactory();
+    const bus = this.busFactory();
+    this.bus = bus;
     this.selfId = "p_" + Math.random().toString(36).slice(2, 9);
-    this.bus.on("message", (topic, payload) => this.handleCloudMessage(topic, payload));
-    this.bus.on("close", () => {
-      if (!this.closedByUser) this.emit("closed");
+    bus.on("message", (topic, payload) => {
+      if (this.bus === bus) this.handleCloudMessage(topic, payload);
     });
-    await this.bus.connect(timeoutMs);
+    bus.on("close", () => {
+      if (this.bus !== bus) return;
+      if (!this.closedByUser) this._handleUnexpectedDisconnect();
+    });
+    await bus.connect(timeoutMs);
   }
 
   // -------------------- TRANSPORTE WS DEDICADO --------------------
@@ -596,9 +728,13 @@ export class OnlineSession extends Emitter {
     }
     if (!m || typeof m.t !== "string") return;
     switch (m.t) {
+      case "pong":
+        this._recordPing(m.ts);
+        break;
       case "joined":
         this.selfId = m.you;
         this.room = m.room;
+        this._startHeartbeat();
         this.emit("joined", m);
         this.emit("lobby", this.room);
         break;
@@ -608,7 +744,7 @@ export class OnlineSession extends Emitter {
         break;
       case "start":
         this.room = m.room;
-        this.emit("start", { levelIdx: m.levelIdx, room: m.room });
+        this.emit("start", { levelIdx: m.levelIdx, room: m.room, lateJoin: !!m.lateJoin });
         break;
       case "toLobby":
         this.emit("toLobby");
@@ -617,7 +753,11 @@ export class OnlineSession extends Emitter {
         this.emit("left", { id: m.id, name: m.name });
         break;
       case "msg":
-        this.emit("game", m.from, m.d);
+        if (m.d && m.d.k === "lchat") {
+          this.emit("chat", { from: m.from, text: String(m.d.txt || "").slice(0, 32) });
+        } else {
+          this.emit("game", m.from, m.d);
+        }
         break;
       case "error":
         this.emit("error", { code: m.code, msg: m.msg });
@@ -701,18 +841,17 @@ export class OnlineSession extends Emitter {
       return;
     }
     if (!m || typeof m.k !== "string") return;
+    if (m.from) this.peerLastSeen.set(m.from, Date.now());
 
     switch (m.k) {
+      case "hb": {
+        if (m.from === this.selfId && m.ts) {
+          this._recordPing(m.ts);
+        }
+        break;
+      }
       case "req_join": {
         if (!this.isHost) return;
-        if (this.room.status !== "lobby") {
-          this._publishRoom("join_err", {
-            to: m.from,
-            code: "playing",
-            msg: "Esa sala ya está jugando. Esperá a que vuelvan al lobby.",
-          });
-          return;
-        }
         const existing = this.room.players.find((p) => p.id === m.from);
         if (!existing && this.room.players.length >= MAX_PLAYERS) {
           this._publishRoom("join_err", {
@@ -722,15 +861,31 @@ export class OnlineSession extends Emitter {
           });
           return;
         }
+        const isPlaying = this.room.status === "playing";
         const name = cleanPlayerName(m.name);
         if (existing) {
           existing.name = name;
         } else {
-          this.room.players.push({ id: m.from, name, charId: null });
+          let autoCharId = null;
+          if (isPlaying) {
+            const used = new Set(this.room.players.map((o) => o.charId).filter(Boolean));
+            const pool = ["char_1", "char_2", "char_3", "char_4", "char_5"];
+            autoCharId = pool.find((cid) => !used.has(cid)) || "char_1";
+          }
+          this.room.players.push({ id: m.from, name, charId: isPlaying ? autoCharId : null });
         }
         this._publishDir(false);
         this._publishRoom("room_sync", { room: this.room });
         this.emit("lobby", this.room);
+        if (isPlaying) {
+          this._publishRoom("room_start", {
+            from: this.selfId,
+            to: m.from,
+            levelIdx: this.room.levelIdx,
+            room: this.room,
+            lateJoin: true,
+          });
+        }
         break;
       }
       case "join_err": {
@@ -750,6 +905,7 @@ export class OnlineSession extends Emitter {
         this.room = m.room;
         if (!this._cloudJoinedDone && this._cloudJoinedResolve) {
           this._cloudJoinedDone = true;
+          this._startHeartbeat();
           const res = this._cloudJoinedResolve;
           this._cloudJoinedResolve = null;
           this._cloudJoinedReject = null;
@@ -793,8 +949,19 @@ export class OnlineSession extends Emitter {
       }
       case "room_start": {
         if (!m.room || m.from === this.selfId) return;
+        if (m.to && m.to !== this.selfId) return;
         this.room = m.room;
-        this.emit("start", { levelIdx: m.levelIdx, room: this.room });
+        if (!this._cloudJoinedDone && this._cloudJoinedResolve) {
+          this._cloudJoinedDone = true;
+          this._startHeartbeat();
+          const res = this._cloudJoinedResolve;
+          this._cloudJoinedResolve = null;
+          this._cloudJoinedReject = null;
+          res({ you: this.selfId, code: this.room.code, room: this.room });
+          this.emit("joined", { you: this.selfId, code: this.room.code, room: this.room });
+          this.emit("lobby", this.room);
+        }
+        this.emit("start", { levelIdx: m.levelIdx, room: this.room, lateJoin: !!m.lateJoin });
         break;
       }
       case "room_toLobby": {
@@ -806,6 +973,7 @@ export class OnlineSession extends Emitter {
       }
       case "leave": {
         if (!m.from || m.from === this.selfId) return;
+        this.peerLastSeen.delete(m.from);
         const idx = this.room.players.findIndex((p) => p.id === m.from);
         if (idx === -1) return;
         const [removed] = this.room.players.splice(idx, 1);
@@ -820,7 +988,11 @@ export class OnlineSession extends Emitter {
       case "g": {
         if (!m.from || m.from === this.selfId) return;
         if (!m.to || m.to === "all" || (m.to === "host" && this.isHost) || m.to === this.selfId) {
-          this.emit("game", m.from, m.d);
+          if (m.d && m.d.k === "lchat") {
+            this.emit("chat", { from: m.from, text: String(m.d.txt || "").slice(0, 32) });
+          } else {
+            this.emit("game", m.from, m.d);
+          }
         }
         break;
       }
@@ -854,6 +1026,7 @@ export class OnlineSession extends Emitter {
     this._cloudJoinedDone = true;
     await this.bus.subscribe(this._roomTopic(code));
     this._startDirHeartbeat();
+    this._startHeartbeat();
     const res = { you: this.selfId, code, room: this.room };
     this.emit("joined", res);
     this.emit("lobby", this.room);
@@ -1028,6 +1201,16 @@ export class OnlineSession extends Emitter {
     this.emit("lobby", this.room);
   }
 
+  sendChat(text) {
+    const clean = String(text || "").trim().slice(0, 32);
+    if (!clean) return;
+    const me = this.room?.players?.find((p) => p.id === this.selfId);
+    this.emit("chat", { from: this.selfId, name: me ? me.name : this.selfName, text: clean });
+    if (this.room) {
+      this.sendGame({ k: "lchat", txt: clean }, "all");
+    }
+  }
+
   /** Mensaje de juego: to = "all" | "host" | id de jugador. */
   sendGame(d, to = "all") {
     if (this.mode === "ws") {
@@ -1040,7 +1223,9 @@ export class OnlineSession extends Emitter {
 
   close() {
     this.closedByUser = true;
+    this._stopHeartbeat();
     this._stopDirHeartbeat();
+    this.peerLastSeen.clear();
     if (this.mode === "ws") {
       this.sendWs({ t: "leave" });
       try {

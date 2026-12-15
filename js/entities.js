@@ -669,6 +669,11 @@ export class Player {
     this.slipTimer = 0;
     this.slipVelX = 0;
     this.slipVelY = 0;
+    this.netVx = 0;
+    this.netVy = 0;
+    this.remoteVx = 0;
+    this.remoteVy = 0;
+    this.remoteAge = 0;
 
     // Habilidad activa única [Q]
     this.skillMeta = SKILL_META[this.specialty] || SKILL_META.banco;
@@ -773,6 +778,8 @@ export class Player {
 
   updateLocal(dt, controls, context) {
     const { map, tileSize, objects, comboLevel = 1, spawnFX, soundFX, addFloatingText } = context;
+    const prevX = this.x;
+    const prevY = this.y;
 
     if (this.mateBuffTimer > 0) this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
     if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
@@ -783,6 +790,8 @@ export class Player {
 
     if (this.busy) {
       this.dashTimer = 0;
+      this.netVx = 0;
+      this.netVy = 0;
       this.currentAnim = "action";
       this.nearbyTarget = this.findNearestInteractable(objects);
       this.animator.setAnimation("action");
@@ -866,6 +875,10 @@ export class Player {
         this.y = tryY;
       }
     }
+
+    const invDt = dt > 0.001 ? 1 / dt : 0;
+    this.netVx = Math.round((this.x - prevX) * invDt);
+    this.netVy = Math.round((this.y - prevY) * invDt);
 
     this.nearbyTarget = this.findNearestInteractable(objects);
 
@@ -1115,17 +1128,29 @@ export class Player {
       this.x = this.targetX;
       this.y = this.targetY;
     }
+    this.remoteVx = Number(st.vx) || 0;
+    this.remoteVy = Number(st.vy) || 0;
+    this.remoteAge = 0;
     this.currentAnim = st.a || "idle";
     this.flipX = !!st.f;
     this.busy = !!st.b;
+    if (st.d) this.dashTimer = Math.max(this.dashTimer, 0.16);
     this.workProgress = Number(st.w) || 0;
     this.mateBuffTimer = Number(st.m) || 0;
   }
 
   updateRemote(dt) {
-    const k = Math.min(1, dt * 12);
+    this.remoteAge = (this.remoteAge || 0) + dt;
+    if (!this.busy && this.remoteAge < 0.14) {
+      this.targetX += (this.remoteVx || 0) * dt;
+      this.targetY += (this.remoteVy || 0) * dt;
+    }
+    const k = Math.min(1, dt * 16);
     this.x += (this.targetX - this.x) * k;
     this.y += (this.targetY - this.y) * k;
+    if (this.dashTimer > 0) {
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+    }
     if (this.mateBuffTimer > 0) {
       this.mateBuffTimer = Math.max(0, this.mateBuffTimer - dt);
     }
@@ -1141,9 +1166,12 @@ export class Player {
       k: "p",
       x: Math.round(this.x),
       y: Math.round(this.y),
+      vx: this.netVx || 0,
+      vy: this.netVy || 0,
       a: this.currentAnim,
       f: this.flipX ? 1 : 0,
       b: this.busy ? 1 : 0,
+      d: this.dashTimer > 0 ? 1 : 0,
       w: Math.round(this.workProgress * 100) / 100,
       m: Math.round(this.mateBuffTimer * 10) / 10,
     };

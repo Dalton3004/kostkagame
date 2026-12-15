@@ -419,6 +419,8 @@ async function init() {
     });
   }
   const roomCodeEl = document.getElementById("room-code");
+  const roomNetBadgeEl = document.getElementById("room-net-badge");
+  const lobbyChatMap = new Map();
   const lobbyPlayersEl = document.getElementById("lobby-players");
   const lobbyCountEl = document.getElementById("lobby-count");
   const lobbyLevelRowEl = document.getElementById("lobby-level-row");
@@ -481,6 +483,7 @@ async function init() {
     }
     if (isOnline) {
       roomCodeEl.textContent = room.code;
+      updateRoomNetBadge();
       lobbyCountEl.textContent = `${room.players.length} / ${MAX_PLAYERS}`;
       lobbyLevelRowEl.classList.toggle("hidden", !isHost);
       lobbyDiffBadgeEl.classList.toggle("hidden", isHost);
@@ -505,6 +508,13 @@ async function init() {
         charTag.textContent = `· ${cName}`;
 
         pill.append(dot, label, charTag);
+        const chatEntry = lobbyChatMap.get(p.id);
+        if (chatEntry && chatEntry.until > Date.now()) {
+          const b = document.createElement("span");
+          b.className = "lobby-chat-bubble";
+          b.textContent = chatEntry.text;
+          pill.appendChild(b);
+        }
         lobbyPlayersEl.appendChild(pill);
       });
     }
@@ -1081,9 +1091,27 @@ async function init() {
   });
   engine.setSettings({ screenShake: settings.screenShake });
 
+  function formatNetPill(s) {
+    if (!s || !s.online) return { text: "Offline", cls: "" };
+    const modeLabel = s.mode === "cloud" ? "☁️ Cloud" : "⚡ WS";
+    if (s.rttMs == null) return { text: `${modeLabel} · 🟢 Online`, cls: "" };
+    const ms = s.rttMs;
+    const dot = ms <= 90 ? "🟢" : ms <= 220 ? "🟡" : "🔴";
+    const cls = ms <= 90 ? "" : ms <= 220 ? "warn" : "bad";
+    return { text: `${modeLabel} · ${dot} ${ms}ms`, cls };
+  }
+
+  function updateRoomNetBadge() {
+    if (!roomNetBadgeEl || !session || !session.online) return;
+    const net = formatNetPill(session);
+    roomNetBadgeEl.textContent = net.text;
+    roomNetBadgeEl.className = "room-net-badge" + (net.cls ? ` ${net.cls}` : "");
+  }
+
   function updateHudRoom() {
     if (session && session.online && session.room) {
-      hudRoomEl.textContent = `SALA ${session.room.code} · 👥 ${session.players.length}`;
+      const net = formatNetPill(session);
+      hudRoomEl.textContent = `SALA ${session.room.code} · 👥 ${session.players.length} · ${net.text}`;
       hudRoomEl.classList.remove("hidden");
     } else {
       hudRoomEl.classList.add("hidden");
@@ -1142,6 +1170,7 @@ async function init() {
     uiBridge.hideResultModal();
     uiBridge.hideEventBanner();
     modalPauseEl.classList.add("hidden");
+    lobbyChatMap.clear();
     if (session) {
       session.close();
       session = null;
@@ -1151,6 +1180,7 @@ async function init() {
 
   function attachSession(s) {
     session = s;
+    lobbyChatMap.clear();
     prevMemberIds = new Set(s.players.map((p) => p.id));
 
     s.on("lobby", (room) => {
@@ -1166,7 +1196,11 @@ async function init() {
       }
       prevMemberIds = newIds;
       engine.setHost(s.isHost);
+      if (engine.running) {
+        engine.syncRoster(room.players);
+      }
       updateHudRoom();
+      updateRoomNetBadge();
       if (document.body.dataset.screen === "select") {
         renderLobby();
       }
@@ -1182,8 +1216,44 @@ async function init() {
       engine.onNetMessage(from, data);
     });
 
+    s.on("ping", () => {
+      if (session !== s) return;
+      updateHudRoom();
+      updateRoomNetBadge();
+    });
+
+    s.on("chat", ({ from, name, text }) => {
+      if (session !== s || !text) return;
+      const sender = s.players.find((p) => p.id === from);
+      const who = name || sender?.name || "Servidor";
+      const expiry = Date.now() + 5000;
+      lobbyChatMap.set(from, { text, until: expiry });
+      soundFX.playEmote();
+      if (from !== s.selfId) {
+        showToast(`💬 ${who}: ${text}`);
+      }
+      if (document.body.dataset.screen === "select") {
+        renderLobby();
+      }
+      setTimeout(() => {
+        const cur = lobbyChatMap.get(from);
+        if (cur && cur.until <= Date.now()) {
+          lobbyChatMap.delete(from);
+          if (session === s && document.body.dataset.screen === "select") {
+            renderLobby();
+          }
+        }
+      }, 5100);
+    });
+
+    s.on("reconnecting", ({ code }) => {
+      if (session !== s) return;
+      showToast(`🔄 Reconectando a la sala ${code}…`);
+    });
+
     s.on("left", ({ id, name }) => {
       if (session !== s) return;
+      lobbyChatMap.delete(id);
       showToast(`🚪 ${name} salió de la sala`);
       engine.removePlayer(id);
       updateHudRoom();
@@ -1224,8 +1294,7 @@ async function init() {
     showScreen("select");
   });
 
-  // Crear Sala Online
-  document.getElementById("btn-create-room").addEventListener("click", async () => {
+  async function createOnlineRoom(toastMsg = "") {
     if (connecting) return;
     soundFX.ensureContext();
     setNetStatus("🌐 Conectando sala online…");
@@ -1241,7 +1310,8 @@ async function init() {
       autoPickFirstFree(s);
       renderLobby();
       showScreen("select");
-      if (s.mode === "cloud") showToast("☁️ Sala creada en red Cloud Online");
+      if (toastMsg) showToast(toastMsg);
+      else if (s.mode === "cloud") showToast("☁️ Sala creada en red Cloud Online");
     } catch (err) {
       s.close();
       if (session === s) session = null;
@@ -1253,7 +1323,30 @@ async function init() {
     } finally {
       connecting = false;
     }
-  });
+  }
+
+  // Partida Rápida Online: entra a la primera sala disponible o crea una nueva
+  const quickMatchBtn = document.getElementById("btn-quick-match");
+  if (quickMatchBtn) {
+    quickMatchBtn.addEventListener("click", async () => {
+      if (connecting) return;
+      soundFX.ensureContext();
+      setNetStatus("⚡ Buscando sala abierta…");
+      try {
+        const rooms = await fetchOpenRooms();
+        if (rooms.length > 0) {
+          await joinRoomByCode(rooms[0].code);
+          return;
+        }
+      } catch {
+        /* fallback a crear sala nueva */
+      }
+      await createOnlineRoom("⚡ Sala pública creada — ¡esperando brigada!");
+    });
+  }
+
+  // Crear Sala Online
+  document.getElementById("btn-create-room").addEventListener("click", () => createOnlineRoom());
 
   async function joinRoomByCode(rawCode) {
     if (connecting) return;
@@ -1274,9 +1367,13 @@ async function init() {
       setNetStatus("");
       clearInviteFromUrl();
       inviteBannerEl.classList.add("hidden");
-      autoPickFirstFree(s);
-      renderLobby();
-      showScreen("select");
+      if (s.room?.status === "playing") {
+        if (!engine.running) launchGame({ levelIdx: s.room.levelIdx || 0, room: s.room });
+      } else {
+        autoPickFirstFree(s);
+        renderLobby();
+        showScreen("select");
+      }
     } catch (err) {
       s.close();
       if (session === s) session = null;
@@ -1309,6 +1406,24 @@ async function init() {
       window.prompt("Copiá este link para invitar a tus amigos:", link);
     }
   }
+
+  const roomCodeBoxEl = document.getElementById("room-code-box");
+  if (roomCodeBoxEl) {
+    roomCodeBoxEl.addEventListener("click", copyRoomInvite);
+    roomCodeBoxEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        copyRoomInvite();
+      }
+    });
+  }
+
+  document.querySelectorAll(".lobby-chat-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      soundFX.ensureContext();
+      if (session && session.sendChat) session.sendChat(btn.dataset.chat);
+    });
+  });
 
   document.getElementById("btn-copy-invite").addEventListener("click", copyRoomInvite);
   document.getElementById("btn-pause-copy").addEventListener("click", copyRoomInvite);

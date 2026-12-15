@@ -499,6 +499,10 @@ class Client {
         this.conn.send({ t: "rooms", list: listOpenRooms() });
         break;
       }
+      case "ping": {
+        this.conn.send({ t: "pong", ts: m.ts });
+        break;
+      }
       case "create": {
         if (room) room.remove(this);
         this.name = cleanName(m.name);
@@ -520,15 +524,24 @@ class Client {
         const r = rooms.get(code);
         if (!r) return this.error("not_found", "No existe una sala con ese código.");
         if (r === room) return;
-        if (r.status === "playing") return this.error("playing", "Esa sala ya está jugando. Esperá a que vuelvan al lobby.");
         if (r.members.length >= MAX_PLAYERS) return this.error("full", `La sala está llena (máx. ${MAX_PLAYERS}).`);
         if (room) room.remove(this);
         this.name = cleanName(m.name);
-        this.charId = null;
+        const isPlaying = r.status === "playing";
+        let autoCharId = null;
+        if (isPlaying) {
+          const usedChars = new Set(r.members.map((o) => o.charId).filter(Boolean));
+          const pool = ["char_1", "char_2", "char_3", "char_4", "char_5"];
+          autoCharId = pool.find((cid) => !usedChars.has(cid)) || "char_1";
+        }
+        this.charId = autoCharId;
         r.add(this);
         this.conn.send({ t: "joined", you: this.pid, code: r.code, room: r.snapshot() });
         r.broadcastLobby();
-        log(`${this.name} entró a ${r.code} (${r.members.length})`);
+        if (isPlaying) {
+          this.conn.send({ t: "start", levelIdx: r.levelIdx, room: r.snapshot(), lateJoin: true });
+        }
+        log(`${this.name} entró a ${r.code} (${r.members.length})${isPlaying ? " [late-join]" : ""}`);
         break;
       }
       case "pick": {

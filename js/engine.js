@@ -666,6 +666,7 @@ export class GameEngine {
     this.stateDirty = false;
     this.lastSentBusy = false;
     this.lastSentAnim = "";
+    this.lastSentDash = false;
 
     // Game feel
     this.shakeTime = 0;
@@ -751,6 +752,7 @@ export class GameEngine {
     this.stateDirty = false;
     this.lastSentBusy = false;
     this.lastSentAnim = "";
+    this.lastSentDash = false;
 
     this.ui.hideEventBanner();
     this.ui.hideResultModal();
@@ -1335,6 +1337,45 @@ export class GameEngine {
     }
   }
 
+  syncRoster(roomPlayers) {
+    if (!this.running || !Array.isArray(roomPlayers)) return;
+    const tileSize = this.config.tileSize || 64;
+    const spawns = (this.currentPhase && this.currentPhase.spawns) || this.level?.spawns || [];
+    let added = false;
+    for (let i = 0; i < roomPlayers.length; i++) {
+      const entry = roomPlayers[i];
+      if (!entry || !entry.id || this.playersById.has(entry.id)) continue;
+      const botToReplace =
+        this.players.find((pl) => pl.isBot && pl.charId === entry.charId) ||
+        (this.players.length >= 6 ? this.players.find((pl) => pl.isBot) : null);
+      if (botToReplace) this.removePlayer(botToReplace.id);
+
+      const idx = this.players.length;
+      const spawn = spawns[idx % Math.max(1, spawns.length)] || { col: 7, row: 9 };
+      const charConf = this.config.characters[entry.charId] || Object.values(this.config.characters)[0];
+      const p = new Player({
+        id: entry.id,
+        isLocal: entry.id === this.selfId,
+        isBot: false,
+        playerIndex: idx + 1,
+        name: entry.name,
+        color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+        charId: entry.charId,
+        charConfig: charConf,
+        x: spawn.col * tileSize,
+        y: spawn.row * tileSize,
+        animator: new SpriteAnimator(charConf.animations, "idle"),
+      });
+      this.players.push(p);
+      this.playersById.set(p.id, p);
+      added = true;
+    }
+    if (added) {
+      this.stateDirty = true;
+      this.updateHUD();
+    }
+  }
+
   // ===================== INTERACCIÓN Y MINIJUEGOS =====================
   requestInteract(obj) {
     const idx = this.objects.indexOf(obj);
@@ -1425,8 +1466,9 @@ export class GameEngine {
 
     if (this.isHost || !this.session || !this.session.online) {
       this.hostApplySkill(lp);
-    } else {
-      this.session.sendGame({ k: "skill" }, "host");
+    }
+    if (this.session && this.session.online) {
+      this.session.sendGame({ k: "skill" }, "all");
     }
     this.updateHUD();
     return true;
@@ -1782,11 +1824,20 @@ export class GameEngine {
         break;
       }
       case "skill": {
-        if (!this.isHost) return;
         const p = this.playersById.get(from);
-        if (p) {
+        if (p && !p.isLocal) {
           const meta = p.skillMeta || SKILL_META[p.specialty] || SKILL_META.banco;
           p.triggerEmote(`${meta.icon} ¡${meta.name}!`, 2.0);
+          this.pings.push({
+            x: p.x + 32,
+            y: p.y + 44,
+            color: meta.color || "#c084fc",
+            elapsed: 0,
+            duration: 0.9,
+          });
+          this.soundFX.playPowerup();
+        }
+        if (this.isHost && p) {
           this.hostApplySkill(p);
         }
         break;
@@ -2133,16 +2184,19 @@ export class GameEngine {
     for (const ft of this.floatingTexts) ft.update(dt);
     this.floatingTexts = this.floatingTexts.filter((ft) => !ft.done);
 
-    // Envío de estado por red
+    // Envío de estado por red (18 Hz + cambios instantáneos de acción/dash)
     if (this.session && this.session.online && this.localPlayer) {
       this.posSendTimer += dt;
+      const dashNow = this.localPlayer.dashTimer > 0;
       const changedState =
         this.localPlayer.busy !== this.lastSentBusy ||
-        this.localPlayer.currentAnim !== this.lastSentAnim;
-      if (this.posSendTimer >= 1 / 12 || changedState) {
+        this.localPlayer.currentAnim !== this.lastSentAnim ||
+        dashNow !== this.lastSentDash;
+      if (this.posSendTimer >= 1 / 18 || changedState) {
         this.posSendTimer = 0;
         this.lastSentBusy = this.localPlayer.busy;
         this.lastSentAnim = this.localPlayer.currentAnim;
+        this.lastSentDash = dashNow;
         this.session.sendGame(this.localPlayer.netState(), "all");
       }
 

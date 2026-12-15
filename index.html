@@ -96,6 +96,7 @@
 
         <div class="menu-actions">
           <button id="btn-solo" type="button" class="btn-ghost btn-solo">JUGAR SOLO (1P) →</button>
+          <button id="btn-quick-match" type="button" class="btn-ghost btn-quick">⚡ PARTIDA RÁPIDA ONLINE</button>
           <button id="btn-create-room" type="button" class="btn-primary">CREAR SALA ONLINE 🌐</button>
           <div class="join-row">
             <input id="join-code" type="text" maxlength="4" class="join-code-input" placeholder="CÓDIGO" aria-label="Código de sala de 4 letras" autocapitalize="characters" />
@@ -126,9 +127,10 @@
 
         <section id="room-panel" class="room-panel hidden" aria-label="Datos de la sala">
           <div class="room-top">
-            <div class="room-code-box">
+            <div class="room-code-box" id="room-code-box" role="button" tabindex="0" title="Tocá para copiar el link de invitación">
               <span class="room-code-label">CÓDIGO DE SALA</span>
               <strong id="room-code" class="room-code">----</strong>
+              <span id="room-net-badge" class="room-net-badge" title="Estado de conexión y latencia">🟢 Online</span>
             </div>
             <div class="room-share-actions">
               <button id="btn-copy-invite" type="button" class="btn-ghost">📋 Copiar link de invitación</button>
@@ -152,6 +154,12 @@
               </div>
             </div>
             <div id="lobby-players" class="lobby-players"></div>
+            <div id="lobby-chat-bar" class="lobby-chat-bar" aria-label="Chat rápido de sala">
+              <button type="button" class="lobby-chat-btn" data-chat="👋 ¡Hola!">👋 ¡Hola!</button>
+              <button type="button" class="lobby-chat-btn" data-chat="✅ ¡Listo!">✅ ¡Listo!</button>
+              <button type="button" class="lobby-chat-btn" data-chat="🧉 ¿Quién ceba?">🧉 ¿Quién ceba?</button>
+              <button type="button" class="lobby-chat-btn" data-chat="🚀 ¡Arranquemos!">🚀 ¡Arranquemos!</button>
+            </div>
           </div>
         </section>
 
