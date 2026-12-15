@@ -47,13 +47,13 @@ CUSTOM_CHARS = [
         "role": "Electricista",
         "specialty": "panel_electrico",
     },
-    # {
-    #     "id": "char_4",
-    #     "file": "char_4.png",
-    #     "name": "Lucas",
-    #     "role": "Logística y Bancos",
-    #     "specialty": "banco",
-    # },
+    {
+        "id": "char_4",
+        "file": "char_4.jpg",
+        "name": "Pili Villa",
+        "role": "Logística y Bancos",
+        "specialty": "banco",
+    },
     # {
     #     "id": "char_5",
     #     "file": "char_5.png",

@@ -32,7 +32,7 @@ const GUIDE_MINIGAMES = [
     type: "banco",
     icon: "🪑",
     title: "Clavar el Banco",
-    spec: "Logística",
+    spec: "Pili Villa (Logística y Bancos)",
     desc: "Presioná ESPACIO o tocá el martillo 3 veces justo cuando la aguja pasa por la zona verde.",
   },
   {
