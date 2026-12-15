@@ -46,7 +46,7 @@ const GUIDE_MINIGAMES = [
     type: "mancha",
     icon: "💧",
     title: "Fregar Mancha",
-    spec: "Limpieza",
+    spec: "Iri (Limpieza Express)",
     desc: "Alterná rápido ◀ y ▶ (A/D o botones en pantalla) para pasar el trapo antes de que baje la barra.",
   },
   {
@@ -1031,7 +1031,7 @@ async function init() {
     const requestedBots = session.online
       ? Number(room?.botCount ?? session?.room?.botCount ?? 0)
       : Number(soloBotSelectEl?.value ?? session?.room?.botCount ?? 1);
-    const botCount = Math.max(0, Math.min(3, requestedBots || 0));
+    const botCount = Math.max(0, Math.min(4, requestedBots || 0));
     if (botCount > 0) {
       const used = new Set(roster.map((r) => r.charId));
       const avail = charIds.filter((cid) => !used.has(cid));

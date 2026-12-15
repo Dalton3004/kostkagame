@@ -54,13 +54,13 @@ CUSTOM_CHARS = [
         "role": "Logística y Bancos",
         "specialty": "banco",
     },
-    # {
-    #     "id": "char_5",
-    #     "file": "char_5.png",
-    #     "name": "Cami",
-    #     "role": "Limpieza Express",
-    #     "specialty": "mancha",
-    # },
+    {
+        "id": "char_5",
+        "file": "char_5.png",
+        "name": "Iri",
+        "role": "Limpieza Express",
+        "specialty": "mancha",
+    },
     # {
     #     "id": "char_6",
     #     "file": "char_6.png",
@@ -709,7 +709,7 @@ IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
 # Chroma #FF00FF. JPEG no es magenta puro: distancia + flood desde el borde.
 MAGENTA_HARD_DIST = 95.0
-MAGENTA_SOFT_DIST = 200.0
+MAGENTA_SOFT_DIST = 170.0
 
 
 def flood_from_edges(candidate):
@@ -748,17 +748,17 @@ def chroma_key_cell(cell):
     hard = (src_alpha <= 12.0) | (dist <= MAGENTA_HARD_DIST) | (
         (magenta_excess >= 70.0)
         & (green <= 70.0)
-        & (red >= 110.0)
-        & (blue >= 110.0)
-        & (np.abs(red - blue) <= 80.0)
+        & (red >= 115.0)
+        & (blue >= 115.0)
+        & (np.abs(red - blue) <= 65.0)
     )
     soft = hard | (dist <= MAGENTA_SOFT_DIST) | (
-        (magenta_excess >= 22.0)
-        & (green <= 90.0)
-        & (red >= 80.0)
-        & (blue >= 80.0)
-        & (np.abs(red - blue) <= 110.0)
-        & (green < np.minimum(red, blue) * 0.72)
+        (magenta_excess >= 28.0)
+        & (green <= 85.0)
+        & (red >= 115.0)
+        & (blue >= 115.0)
+        & (np.abs(red - blue) <= 55.0)
+        & (green < np.minimum(red, blue) * 0.68)
     )
     background = flood_from_edges(soft) | hard
     keep = ~background

@@ -697,7 +697,7 @@ export const ACHIEVEMENTS = [
     id: "escuadron_completo",
     icon: "🤝",
     title: "Escuadrón Completo",
-    desc: "Completá una iglesia con los 4 servidores (Cata, Feli, Mati y Pili Villa) en equipo.",
+    desc: "Completá una iglesia con 4 o más servidores (Cata, Feli, Mati, Pili Villa, Iri) en equipo.",
   },
 ];
 
