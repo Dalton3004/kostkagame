@@ -743,6 +743,7 @@ async function init() {
   const resultMvpEl = document.getElementById("result-mvp");
   const resultMissionsEl = document.getElementById("result-missions");
   const hudMissionsEl = document.getElementById("hud-missions");
+  const hudActiveEventEl = document.getElementById("hud-active-event");
 
   const hudCache = {
     time: "",
@@ -761,6 +762,7 @@ async function init() {
     phaseKey: "",
     squadKey: "",
     missionsKey: "",
+    activeEventKey: "",
   };
 
   const uiBridge = {
@@ -809,6 +811,7 @@ async function init() {
       combo = 1,
       taskBreakdown,
       missions = [],
+      activeEvent = null,
     }) {
       const lvl = LEVELS[currentLevelIdx];
       const pKey = `${lvl ? lvl.id : 1}|${phaseIdx}|${phaseTotal}|${phaseName}`;
@@ -960,6 +963,24 @@ async function init() {
             chip.append(ic, lbl, prog);
             hudMissionsEl.appendChild(chip);
           });
+        }
+      }
+      if (hudActiveEventEl) {
+        const evKey = activeEvent
+          ? `${activeEvent.id}|${activeEvent.secs ?? ""}|${activeEvent.rush ? 1 : 0}`
+          : "";
+        if (evKey !== hudCache.activeEventKey) {
+          hudCache.activeEventKey = evKey;
+          if (!activeEvent) {
+            hudActiveEventEl.classList.add("hidden");
+          } else {
+            const timePart = activeEvent.secs != null ? ` ${activeEvent.secs}s` : "";
+            const rushPart = activeEvent.rush && activeEvent.id !== "hora_pico" ? " · x2" : "";
+            hudActiveEventEl.textContent = `${activeEvent.icon} ${activeEvent.label}${timePart}${rushPart}`;
+            hudActiveEventEl.style.setProperty("--ev-color", activeEvent.color || "#38bdf8");
+            hudActiveEventEl.classList.toggle("rush", !!activeEvent.rush);
+            hudActiveEventEl.classList.remove("hidden");
+          }
         }
       }
     },

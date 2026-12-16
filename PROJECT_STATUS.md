@@ -7,19 +7,21 @@
 ## Fases completadas
 - **FASE 0 — Auditoría y Roadmap**: Completada.
 - **FASE 1 — Gameplay y Misiones Secundarias**: Completada (`js/missions.js`, HUD `#hud-missions`, modal `#result-missions`, sync compacto en `broadcastState`/`applySnapshot`).
+- **FASE 2 — Eventos Dinámicos de Iglesia**: Completada (`js/events.js`, `🌧️ Chaparrón`, `⛪ Primeros Fieles`, `🔔 Hora Pico x2`, overlay Canvas y badge `#hud-active-event`, sync `st.ev`).
 
 ## Funcionalidades implementadas
 - **Motor Canvas 2D** (`js/engine.js`): mapas `18×12` (`1152×768`), 6 iglesias multifase (exterior + interior), apagón con canvas auxiliar, `screenShake`, partículas, pings tácticos y `SoundFX` procedural.
 - **7 Personajes** (`assets/sprites_config.json`, `js/entities.js`): `Cata`, `Feli`, `Mati`, `Pili Villa`, `Iri`, `Gero Baroni` y `Pato`, cada uno con especialidad y habilidad activa `[Q]` (`SKILL_META`).
-- **Misiones Secundarias** (`js/missions.js`, `js/engine.js`, `js/main.js`, `css/style.css`, `index.html`): 2 objetivos opcionales por partida (6 tipos en catálogo), bonus de puntaje (`+200/+250 pts`), chips compactos sin solapamiento en desktop/móvil y resumen en modal de resultado.
+- **Misiones Secundarias** (`js/missions.js`): 2 objetivos opcionales por partida, bonus `+200/+250 pts`, chips `#hud-missions` y resumen en `#result-missions`.
+- **Eventos Dinámicos** (`js/events.js`): lluvia exterior con gotas animadas y bonus `+50 pts` en manchas, pedidos urgentes en cadena (`Primeros Fieles`) y `Hora Pico x2` en el tramo final, con sincronización `st.ev`.
 - **Compas Bot** (`js/entities.js`): hasta 6 bots simultáneos, BFS, anti-amontonamiento, sinergia co-op y órdenes tácticas (`1–4`).
 - **Minijuegos** (`js/minigames.js`): 6 minijuegos con golpes críticos dorados (`⚡ ¡PERFECTO!`) y modo práctica.
 - **Multijugador Online** (`js/net.js`, `server/server.js`): salas hasta 7 jugadores, WS dedicado + Cloud Serverless, Partida Rápida, ping RTT en vivo, *Late-Join*, failover de host, auto-reconexión, chat rápido de lobby y Netcode 2.0 (18 Hz + *dead-reckoning*).
 - **Progresión base** (`js/levels.js`): récords por iglesia, estrellas, logros y rangos en `localStorage`.
 
 ## Problemas conocidos / Deuda técnica
-- `js/engine.js` (~2.8k L) y `js/main.js` (~1.8k L) siguen siendo extensos; las nuevas fases deben seguir extrayendo módulos dedicados (`js/events.js`, etc.).
+- `js/engine.js` (~2.9k L) y `js/main.js` (~1.8k L) siguen siendo extensos; mantener lógica nueva en módulos dedicados.
 - Las suites de prueba actuales viven fuera del repo (se consolidarán en `npm test` en Fase 9).
 
 ## Próxima tarea
-- **FASE 2 — Eventos Dinámicos de Iglesia** (esperando aprobación): crear `js/events.js` con lluvia exterior, pedidos en cadena y Hora Pico.
+- **FASE 3 — Cooperación Activa** (esperando aprobación): Cadena de Brigada (relevos entre jugadores/bots en `< 4.5s`) y Asistencia en Vivo en minijuegos (`assisted`).

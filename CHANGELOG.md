@@ -1,6 +1,12 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.1.0] — En desarrollo (Roadmap Profesional)
+### Fase 2 — Eventos Dinámicos de Iglesia
+- Nuevo módulo `js/events.js` (`DYNAMIC_EVENTS`, `EventDirector`) con 3 eventos dinámicos: `🌧️ Chaparrón` (lluvia diagonal animada + mancha extra + `+50 pts` en manchas), `⛪ Primeros Fieles` (2 tareas urgentes en cadena) y `🔔 Hora Pico x2` (doble puntaje y borde dorado pulsante en el tramo final).
+- Integración en `js/engine.js` (`applyDynamicEvent`, scoring `x2` / lluvia, `drawOverlay`, sincronización compacta `st.ev`).
+- Badge `#hud-active-event` en `index.html`, `css/style.css` y `js/main.js` ubicado en la esquina superior derecha sin solapar el canvas ni controles táctiles en `844×390`.
+- Sin nuevas dependencias externas (`0`).
+
 ### Fase 1 — Gameplay y Misiones Secundarias
 - Nuevo módulo `js/missions.js` (`MISSION_CATALOG`, `MissionTracker`) con 6 tipos de misiones secundarias (2 activas por iglesia).
 - Integración en `js/engine.js` con seguimiento de reparaciones, especialistas, combos, críticos dorados, habilidades `[Q]` y rondas de mate, más bonus de puntaje (`+200/+250 pts`) y sincronización compacta en red (`st.ms` + `mev`).

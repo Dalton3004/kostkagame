@@ -1,6 +1,7 @@
 import { TILE_CODES, SOLID_TILES, DIFFICULTIES, getStarRating, getTimeLimit } from "./levels.js";
 import { ChurchObject, ParticleFX, FloatingText, PowerUp, Player, PLAYER_COLORS, OBJECT_LABELS, SKILL_META } from "./entities.js";
 import { MissionTracker } from "./missions.js";
+import { EventDirector } from "./events.js";
 
 const PREFERS_REDUCED_MOTION =
   typeof window !== "undefined" &&
@@ -669,6 +670,7 @@ export class GameEngine {
     this.lastSentAnim = "";
     this.lastSentDash = false;
     this.missions = null;
+    this.eventDirector = null;
 
     // Game feel
     this.shakeTime = 0;
@@ -716,6 +718,7 @@ export class GameEngine {
     this.difficulty = DIFFICULTIES[difficulty] ? difficulty : "normal";
     this.paused = false;
     this.missions = new MissionTracker(level.id);
+    this.eventDirector = new EventDirector();
 
     this.phases =
       Array.isArray(level.phases) && level.phases.length > 0
@@ -847,6 +850,7 @@ export class GameEngine {
       }
     });
 
+    if (this.eventDirector) this.eventDirector.resetForPhase(idx);
     this.prerenderMap();
     if (!isInitial) {
       this.flashAlpha = 0.45;
@@ -1708,6 +1712,56 @@ export class GameEngine {
     }
   }
 
+  applyDynamicEvent(ev, isHostApply = true) {
+    if (!ev || !ev.meta) return;
+    this.ui.showEventBanner(ev.meta.banner);
+    this.bannerTimer = 4.5;
+    if (ev.id === "hora_pico") {
+      this.soundFX.playBell();
+      this.flashAlpha = 0.22;
+      this.shake(5, 0.25);
+    } else {
+      this.soundFX.playChaos();
+      this.shake(5, 0.25);
+    }
+
+    if (!isHostApply) return;
+
+    if (ev.id === "lluvia") {
+      const brokenStains = this.objects.filter((o) => o.type === "mancha" && o.state === "broken").length;
+      if (brokenStains < 3) {
+        const map = (this.currentPhase && this.currentPhase.map) || this.level.map;
+        const tileSize = this.config.tileSize;
+        const free = [];
+        for (let r = 2; r < map.length - 1; r++) {
+          for (let c = 1; c < map[r].length - 1; c++) {
+            if (SOLID_TILES.has(map[r][c])) continue;
+            if (!this.objects.some((o) => o.col === c && o.row === r)) {
+              free.push({ col: c, row: r });
+            }
+          }
+        }
+        if (free.length) {
+          const cell = free[Math.floor(Math.random() * free.length)];
+          const puddle = new ChurchObject("mancha", cell.col, cell.row, "broken", tileSize, this.config.objects.mancha);
+          this.objects.push(puddle);
+          this.totalChurchTasks += 1;
+          this.context.spawnFX("dust", puddle.centerX, puddle.centerY);
+        }
+      }
+    } else if (ev.id === "visita_parroco") {
+      const candidates = this.objects.filter(
+        (o) => o.type !== "mesa_mate" && o.state === "broken" && !o.claimedBy && o.urgentTimer <= 0
+      );
+      for (let i = 0; i < Math.min(2, candidates.length); i++) {
+        const pick = candidates[i];
+        pick.urgentTimer = 18;
+        this.context.spawnFX("spark", pick.centerX, pick.centerY);
+      }
+    }
+    this.stateDirty = true;
+  }
+
   playFixEffects(obj, isSpec, who) {
     if (who) who.fixesCount += 1;
     const wasUrgent = obj.urgentTimer > 0;
@@ -1725,6 +1779,10 @@ export class GameEngine {
     if (wasUrgent) {
       this.timeRemaining = Math.min(this.timeLimit + 15, this.timeRemaining + 5);
       pts += 250;
+    }
+    if (this.eventDirector) {
+      pts += this.eventDirector.getRainBonus(obj.type);
+      pts *= this.eventDirector.getScoreMultiplier();
     }
     this.score += pts;
 
@@ -2027,6 +2085,7 @@ export class GameEngine {
         ph: this.phaseIdx,
         cp: this.completedPriorTasks,
         ms: this.missions ? this.missions.serialize() : [],
+        ev: this.eventDirector ? this.eventDirector.serialize() : null,
         e: [...this.triggeredEvents],
         b: this.isBlackout ? 1 : 0,
       },
@@ -2049,6 +2108,10 @@ export class GameEngine {
     if (Array.isArray(st.ms) && this.missions) {
       const doneNow = this.missions.applyRemote(st.ms);
       if (doneNow.length) this.celebrateMissions(doneNow);
+    }
+    if (st.ev && this.eventDirector) {
+      const fired = this.eventDirector.applyRemote(st.ev);
+      for (const ev of fired) this.applyDynamicEvent(ev, false);
     }
     const now = performance.now();
     const tileSize = this.config.tileSize;
@@ -2192,6 +2255,22 @@ export class GameEngine {
         this.nextUrgentTimer = 22;
         this.spawnUrgentTask();
       }
+
+      if (this.eventDirector) {
+        const brokenCount = this.objects.filter((o) => o.type !== "mesa_mate" && o.state === "broken").length;
+        const fired = this.eventDirector.updateHost(dt, {
+          timeRemaining: this.timeRemaining,
+          timeLimit: this.timeLimit,
+          phaseIdx: this.phaseIdx,
+          phaseTheme: this.currentPhase ? this.currentPhase.theme : "interior",
+          brokenCount,
+        });
+        for (const ev of fired) {
+          this.applyDynamicEvent(ev, true);
+        }
+      }
+    } else if (this.eventDirector) {
+      this.eventDirector.updateClient(dt);
     }
 
     for (const obj of this.objects) obj.update(dt);
@@ -2442,6 +2521,7 @@ export class GameEngine {
       comboRatio: this.comboTimer / this.COMBO_WINDOW,
       taskBreakdown: [...byType.values()],
       missions: this.missions ? this.missions.getList() : [],
+      activeEvent: this.eventDirector ? this.eventDirector.getHudBadge() : null,
     });
   }
 
@@ -2838,6 +2918,11 @@ export class GameEngine {
     for (const fx of this.particles) fx.draw(ctx, this.sheet);
     for (const ft of this.floatingTexts) ft.draw(ctx);
     ctx.restore();
+
+    // 6a. Efectos visuales de eventos dinámicos (lluvia exterior y borde Hora Pico)
+    if (this.eventDirector) {
+      this.eventDirector.drawOverlay(ctx, W, H, this.time);
+    }
 
     // 6b. Viñeta cálida sutil en los bordes del mapa
     if (typeof ctx.createRadialGradient === "function") {
