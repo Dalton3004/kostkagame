@@ -10,6 +10,7 @@
 - **FASE 2 — Eventos Dinámicos de Iglesia**: Completada (`js/events.js`, `🌧️ Chaparrón`, `⛪ Primeros Fieles`, `🔔 Hora Pico x2`, overlay Canvas y badge `#hud-active-event`, sync `st.ev`).
 - **FASE 3 — Cooperación Activa**: Completada (*Cadena de Brigada* por relevos en `≤ 4.5s` con bonus creciente `+75..+300 pts`, y *Asistencia en Vivo* `🤝 ASISTIDO` en `js/minigames.js` / `js/engine.js`).
 - **FASE 4 — Progresión, Cosméticos y Desafío del Día**: Completada (`js/progression.js`, 5 auras cosméticas desbloqueables por estrellas con renderizado y sync `au`, y `#daily-challenge-card` determinista).
+- **FASE 5 — Minijuegos**: Completada (minijuego dedicado de 2 pasos para **Mesa de Mate** `mesa_mate`: Termo a `80°C` + Cebado vertical con espuma y crítico de 1 tiro para Gero Baroni, más bonus `assisted` en `pared_rota` y `sonido`).
 
 ## Funcionalidades implementadas
 - **Motor Canvas 2D** (`js/engine.js`): mapas `18×12` (`1152×768`), 6 iglesias multifase (exterior + interior), apagón con canvas auxiliar, `screenShake`, partículas, pings tácticos y `SoundFX` procedural.
@@ -19,7 +20,7 @@
 - **Cooperación Activa** (`js/engine.js`, `js/minigames.js`): relevos *Cadena de Brigada* entre jugadores/bots distintos en `≤ 4.5s` y asistencia en vivo (`🤝 ASISTIDO`, cursor 15% más controlable y zona verde ampliada).
 - **Progresión, Cosméticos y Desafío del Día** (`js/progression.js`, `js/entities.js`, `js/main.js`): 5 auras cosméticas bajo los pies (`Clásico` 0⭐, `Aura Dorada` 3⭐, `Brisa Matera` 6⭐, `Chispa Celeste` 9⭐, `Brigada de Honor` 12⭐) sincronizadas en red (`au`), y Desafío del Día determinista con bono de puntaje y estado completado en `localStorage`.
 - **Compas Bot** (`js/entities.js`): hasta 6 bots simultáneos, BFS, anti-amontonamiento, sinergia co-op y órdenes tácticas (`1–4`).
-- **Minijuegos** (`js/minigames.js`): 6 minijuegos con golpes críticos dorados (`⚡ ¡PERFECTO!`), modo asistido y modo práctica.
+- **Minijuegos** (`js/minigames.js`): 6 minijuegos únicos — incluido el ritual de 2 pasos de **Mesa de Mate** (`🌡️ 80°C` + `🧉 Cebado con Espuma`) — con golpes críticos dorados (`⚡ ¡PERFECTO!`), modo asistido co-op en todos los minijuegos de precisión y modo práctica.
 - **Multijugador Online** (`js/net.js`, `server/server.js`): salas hasta 7 jugadores, WS dedicado + Cloud Serverless, Partida Rápida, ping RTT en vivo, *Late-Join*, failover de host, auto-reconexión, chat rápido de lobby y Netcode 2.0 (18 Hz + *dead-reckoning*).
 - **Progresión base** (`js/levels.js`): récords por iglesia, estrellas, logros y rangos en `localStorage`.
 
@@ -28,4 +29,4 @@
 - Las suites de prueba actuales viven fuera del repo (se consolidarán en `npm test` en Fase 9).
 
 ## Próxima tarea
-- **FASE 5 — Minijuegos** (esperando aprobación): minijuego dedicado para la **Mesa de Mate** (`mesa_mate` — cebado con punto justo de temperatura/agua) y mejoras de variedad/feedback en minijuegos.
+- **FASE 6 — Personalidad y Animaciones** (esperando aprobación): frases/barks característicos por personaje al completar tareas o activar `[Q]`, celebración grupal de victoria con confeti en Canvas y micro-animaciones de reacción.

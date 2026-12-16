@@ -202,9 +202,9 @@ export class MinigameManager {
       case "mancha":
         return this.makeScrubGame(opts);
       case "pared_rota":
-        return this.makePaintGame({ ...opts, rounds: 2, isMate: false });
+        return this.makePaintGame({ ...opts, rounds: 2 });
       case "mesa_mate":
-        return this.makePaintGame({ ...opts, rounds: 1, isMate: true });
+        return this.makeMateGame(opts);
       case "sonido":
         return this.makeTuneGame(opts);
       default:
@@ -474,18 +474,18 @@ export class MinigameManager {
   }
 
   // --------------------------------------------------------------------------
-  // 4 y 5. PARED ROTA (pintura) y MESA DE MATE (cebar): mantener y soltar en la zona
+  // 4. PARED ROTA (pintura): mantener y soltar en la zona
   // --------------------------------------------------------------------------
-  makePaintGame({ specialist, mate, touch, speedMult = 1, rounds = 2, isMate = false }) {
-    const bandWidth = isMate ? 0.24 : specialist ? 0.24 : 0.17;
-    const fillSpeed = (isMate ? 1.15 : mate ? 0.85 : 0.98) * speedMult;
+  makePaintGame({ specialist, mate, assisted = false, touch, speedMult = 1, rounds = 2 }) {
+    const bandWidth = (specialist ? 0.24 : 0.17) + (assisted ? 0.05 : 0);
+    const fillSpeed = (mate ? 0.85 : 0.98) * speedMult;
     let round = 0;
     let charge = 0;
     let holding = false;
     let bandStart = 0.56;
 
     const pickBand = () => {
-      bandStart = isMate ? 0.58 : 0.48 + Math.random() * (0.88 - bandWidth - 0.48);
+      bandStart = 0.48 + Math.random() * Math.max(0.05, 0.88 - bandWidth - 0.48);
     };
     pickBand();
 
@@ -499,7 +499,7 @@ export class MinigameManager {
     bar.className = "mg-paint-bar";
 
     const fill = document.createElement("div");
-    fill.className = "mg-paint-fill" + (isMate ? " mate" : "");
+    fill.className = "mg-paint-fill";
 
     const band = document.createElement("div");
     band.className = "mg-paint-band";
@@ -510,7 +510,7 @@ export class MinigameManager {
 
     const actionPill = document.createElement("div");
     actionPill.className = "mg-action-pill";
-    actionPill.textContent = isMate ? "🧉 Mantener y soltar a punto" : "🖌️ Soltar en lo dorado (centro = ¡CRÍTICO!)";
+    actionPill.textContent = "🖌️ Soltar en lo dorado (centro = ¡CRÍTICO!)";
 
     bar.append(band, fill);
     wrap.append(status, bar, actionPill);
@@ -519,9 +519,7 @@ export class MinigameManager {
     const refresh = (critHit = false) => {
       band.style.left = `${bandStart * 100}%`;
       band.style.width = `${bandWidth * 100}%`;
-      const base = isMate
-        ? "Llená el mate hasta la franja verde y soltá"
-        : `Pasadas de rodillo: ${round} / ${rounds}`;
+      const base = `Pasadas de rodillo: ${round} / ${rounds}`;
       status.textContent = critHit ? `⚡ ¡TRAZO PERFECTO! (x2) · ${base}` : base;
     };
     refresh(false);
@@ -541,7 +539,6 @@ export class MinigameManager {
           holding = true;
           charge += fillSpeed * dt;
           if (charge > 1.03) {
-            // Se pasó del límite: reiniciar pasada
             charge = 0;
             holding = false;
             flash("bad");
@@ -572,10 +569,214 @@ export class MinigameManager {
   }
 
   // --------------------------------------------------------------------------
+  // 5. MESA DE MATE (FASE 5): Ritual de 2 pasos — Termo a 80°C + Cebado con Espuma
+  // --------------------------------------------------------------------------
+  makeMateGame({ specialist, mate, assisted = false, touch, speedMult = 1 }) {
+    const tempZoneWidth = (specialist ? 0.28 : 0.21) + (assisted ? 0.06 : 0);
+    const tempCenter = 0.5; // 80°C (escala 60°C..100°C)
+    const tempSpeed = (specialist ? 0.92 : mate ? 0.98 : 1.12) * speedMult;
+
+    const pourBandWidth = (specialist ? 0.26 : 0.21) + (assisted ? 0.05 : 0);
+    const pourBandStart = 0.58;
+    const pourSpeed = (specialist ? 0.88 : 1.02) * speedMult;
+
+    let step = 0; // 0 = temperatura del termo, 1 = cebar el mate, 2 = listo
+    let tempPos = 0.08;
+    let tempDir = 1;
+    let pourLevel = 0;
+    let pouring = false;
+    let btnTapped = false;
+
+    const wrap = document.createElement("div");
+    wrap.className = "mg-mate-wrap";
+
+    const status = document.createElement("div");
+    status.className = "mg-substatus";
+
+    const grid = document.createElement("div");
+    grid.className = "mg-mate-grid";
+
+    // Columna 1: Termómetro 60°C–100°C
+    const thermoBox = document.createElement("div");
+    thermoBox.className = "mg-mate-thermo-box";
+    const thermoLabel = document.createElement("div");
+    thermoLabel.className = "mg-mate-label";
+    thermoLabel.textContent = "🌡️ Termo: 63°C";
+
+    const thermoTrack = document.createElement("div");
+    thermoTrack.className = "mg-mate-thermo";
+    const thermoZone = document.createElement("div");
+    thermoZone.className = "mg-mate-thermo-zone";
+    thermoZone.style.left = `${(tempCenter - tempZoneWidth / 2) * 100}%`;
+    thermoZone.style.width = `${tempZoneWidth * 100}%`;
+    const thermoCrit = document.createElement("div");
+    thermoCrit.className = "mg-mate-thermo-crit";
+    thermoZone.appendChild(thermoCrit);
+    const thermoNeedle = document.createElement("div");
+    thermoNeedle.className = "mg-mate-thermo-needle";
+    thermoTrack.append(thermoZone, thermoNeedle);
+    thermoBox.append(thermoLabel, thermoTrack);
+
+    // Columna 2: Mate vertical (cebado hasta la espuma)
+    const cupBox = document.createElement("div");
+    cupBox.className = "mg-mate-cup-box";
+    const cupLabel = document.createElement("div");
+    cupLabel.className = "mg-mate-label";
+    cupLabel.textContent = "🧉 Cebado";
+
+    const cup = document.createElement("div");
+    cup.className = "mg-mate-cup";
+    const liquid = document.createElement("div");
+    liquid.className = "mg-mate-liquid";
+    const foam = document.createElement("div");
+    foam.className = "mg-mate-foam";
+    liquid.appendChild(foam);
+    const pourBand = document.createElement("div");
+    pourBand.className = "mg-mate-band";
+    pourBand.style.bottom = `${pourBandStart * 100}%`;
+    pourBand.style.height = `${pourBandWidth * 100}%`;
+    const pourCrit = document.createElement("div");
+    pourCrit.className = "mg-mate-crit";
+    pourBand.appendChild(pourCrit);
+    cup.append(liquid, pourBand);
+    cupBox.append(cupLabel, cup);
+
+    grid.append(thermoBox, cupBox);
+
+    const actionPill = document.createElement("button");
+    actionPill.type = "button";
+    actionPill.className = "mg-action-pill";
+
+    wrap.append(status, grid, actionPill);
+    this.dom.stage.appendChild(wrap);
+
+    const refreshUI = (critMsg = "") => {
+      if (step === 0) {
+        status.textContent = critMsg || "Paso 1/2 · Frená el agua en 80°C (zona verde)";
+        actionPill.textContent = "🌡️ ¡CORTAR A 80°C!";
+      } else if (step === 1) {
+        status.textContent = critMsg || "Paso 2/2 · Mantené para cebar y soltá en la espuma";
+        actionPill.textContent = "🧉 MANTENER Y SOLTAR";
+      } else {
+        status.textContent = critMsg || "🧉 ¡Mate listo para la brigada!";
+        actionPill.textContent = "✅ ¡LISTO!";
+      }
+    };
+    refreshUI();
+
+    actionPill.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (step === 0) btnTapped = true;
+      else if (step === 1) pouring = true;
+    });
+    const stopPour = () => {
+      if (step === 1 && pouring) {
+        btnTapped = true;
+      }
+    };
+    actionPill.addEventListener("pointerup", stopPour);
+    actionPill.addEventListener("pointercancel", stopPour);
+
+    const sfx = this.soundFX;
+    const flash = (k) => this.flashPanel(k);
+    const fireCrit = () => {
+      if (this.onCrit) this.onCrit();
+    };
+
+    return {
+      hint: touch
+        ? "1) Tocá en 80°C · 2) Mantené y soltá en la franja verde (centro dorado = ¡CRÍTICO!)"
+        : "1) ESPACIO en 80°C · 2) Mantené ESPACIO para cebar y soltá en la espuma",
+      update(dt, inp) {
+        if (step === 0) {
+          tempPos += tempDir * tempSpeed * dt;
+          if (tempPos >= 0.96) {
+            tempPos = 0.96;
+            tempDir = -1;
+          } else if (tempPos <= 0.04) {
+            tempPos = 0.04;
+            tempDir = 1;
+          }
+          const deg = Math.round(60 + tempPos * 40);
+          thermoLabel.textContent = `🌡️ Termo: ${deg}°C`;
+          thermoNeedle.style.left = `${tempPos * 100}%`;
+
+          const hit = inp.actionP || btnTapped;
+          btnTapped = false;
+          if (hit) {
+            const dist = Math.abs(tempPos - tempCenter);
+            if (dist <= tempZoneWidth / 2 + 0.015) {
+              const isCrit = dist <= tempZoneWidth * 0.18 + 0.008;
+              if (isCrit && specialist) {
+                step = 2;
+                pourLevel = pourBandStart + pourBandWidth * 0.5;
+                liquid.style.height = `${pourLevel * 100}%`;
+                refreshUI("⚡ ¡CEBADO MAESTRO 80°C! (x2)");
+                flash("crit");
+                fireCrit();
+                return 1;
+              }
+              step = 1;
+              thermoLabel.textContent = `🌡️ Termo: ${deg}°C ✓`;
+              refreshUI(isCrit ? "⚡ ¡80°C PERFECTO! · Ahora cebá el mate" : "");
+              flash(isCrit ? "crit" : "good");
+              if (isCrit) fireCrit();
+              if (sfx) sfx.playHit();
+            } else {
+              flash("bad");
+              if (sfx) sfx.playMiss();
+            }
+          }
+          return 0.12;
+        }
+
+        if (step === 1) {
+          const isHolding = inp.action || pouring;
+          const released = (pouring && !inp.action && btnTapped) || inp.actionR;
+          if (isHolding && !released) {
+            pouring = true;
+            pourLevel += pourSpeed * dt;
+            if (pourLevel > 1.03) {
+              pourLevel = 0;
+              pouring = false;
+              btnTapped = false;
+              flash("bad");
+              if (sfx) sfx.playMiss();
+            }
+          } else if (pouring || released) {
+            const lvl = pourLevel;
+            pouring = false;
+            btnTapped = false;
+            pourLevel = 0;
+            if (lvl >= pourBandStart - 0.018 && lvl <= pourBandStart + pourBandWidth + 0.018) {
+              const mid = pourBandStart + pourBandWidth * 0.5;
+              const isCrit = Math.abs(lvl - mid) <= pourBandWidth * 0.18 + 0.008;
+              step = 2;
+              liquid.style.height = `${clamp(lvl, 0, 1) * 100}%`;
+              refreshUI(isCrit ? "⚡ ¡MATE PERFECTO! (+Bonus)" : "🧉 ¡Mate a punto!");
+              flash(isCrit ? "crit" : "good");
+              if (isCrit) fireCrit();
+              return 1;
+            } else if (lvl > 0.03) {
+              flash("bad");
+              if (sfx) sfx.playMiss();
+            }
+          }
+          liquid.style.height = `${clamp(pourLevel, 0, 1) * 100}%`;
+          return 0.5 + clamp(pourLevel, 0, 1) * 0.45;
+        }
+
+        return 1;
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
   // 6. SONIDO: Sintonía de consola (mantener la aguja centrada)
   // --------------------------------------------------------------------------
-  makeTuneGame({ specialist, mate, touch, speedMult = 1 }) {
-    const tolerance = specialist ? 0.16 : 0.115;
+  makeTuneGame({ specialist, mate, assisted = false, touch, speedMult = 1 }) {
+    const tolerance = (specialist ? 0.16 : 0.115) + (assisted ? 0.03 : 0);
     const holdNeeded = specialist ? 1.4 : 1.9;
     const driftSpeed = (mate ? 0.55 : 0.72) * speedMult;
     let needle = 0.5 + (Math.random() < 0.5 ? -0.18 : 0.18);

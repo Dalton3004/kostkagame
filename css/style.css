@@ -2743,6 +2743,132 @@ button:focus-visible,
   gap: 10px;
 }
 
+/* ==================== FASE 5: MINIJUEGO MESA DE MATE ==================== */
+.mg-mate-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.mg-mate-grid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: 100%;
+}
+
+.mg-mate-thermo-box {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mg-mate-cup-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.mg-mate-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #fde68a;
+  text-align: center;
+}
+
+.mg-mate-thermo {
+  position: relative;
+  height: 28px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #38bdf8 0%, #4ade80 50%, #ef4444 100%);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.mg-mate-thermo-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(34, 197, 94, 0.45);
+  border-left: 2px solid #bbf7d0;
+  border-right: 2px solid #bbf7d0;
+}
+
+.mg-mate-thermo-crit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 34%;
+  width: 32%;
+  background: rgba(250, 204, 21, 0.75);
+}
+
+.mg-mate-thermo-needle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 0 8px #ffffff;
+}
+
+.mg-mate-cup {
+  position: relative;
+  width: 64px;
+  height: 82px;
+  border-radius: 10px 10px 24px 24px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 3px solid #b45309;
+  overflow: hidden;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.65);
+}
+
+.mg-mate-liquid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: linear-gradient(180deg, #86efac 0%, #22c55e 28%, #15803d 100%);
+  transition: height 40ms linear;
+}
+
+.mg-mate-foam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: #ecfccb;
+  opacity: 0.9;
+}
+
+.mg-mate-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(74, 222, 128, 0.25);
+  border-top: 2px dashed #bbf7d0;
+  border-bottom: 2px dashed #bbf7d0;
+  pointer-events: none;
+}
+
+.mg-mate-crit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  height: 32%;
+  background: rgba(250, 204, 21, 0.5);
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .dash-btn {
     width: 58px;

@@ -1,6 +1,12 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.1.0] — En desarrollo (Roadmap Profesional)
+### Fase 5 — Minijuegos
+- **Minijuego dedicado de Mesa de Mate (`makeMateGame`)** en `js/minigames.js` y `css/style.css`: ritual de 2 pasos con termómetro oscilante (`60°C–100°C`, objetivo `80°C`) y mate vertical con espuma y franja objetivo.
+- **Crítico de Especialista (`Gero Baroni`)**: acertar el centro dorado en `80°C` completa el cebado en 1 solo paso (`⚡ ¡CEBADO MAESTRO 80°C!`).
+- **Asistencia Co-op extendida**: `assisted` ahora también amplía la zona objetivo en `pared_rota` (`+0.05`) y `sonido` (`+0.03`), además de `banco` y `mesa_mate`.
+- Actualizada la tarjeta de práctica de `mesa_mate` en `GUIDE_MINIGAMES` (`js/main.js`). Sin dependencias externas (`0`).
+
 ### Fase 4 — Progresión, Cosméticos y Desafío del Día
 - Nuevo módulo `js/progression.js` (`AURA_CATALOG`, `DAILY_MODIFIERS`, persistencia retrocompatible en `localStorage`).
 - **Cosméticos desbloqueables por estrellas**: 5 auras animadas bajo los pies del personaje (`✨ Clásico` 0⭐, `🌟 Aura Dorada` 3⭐, `🧉 Brisa Matera` 6⭐, `⚡ Chispa Celeste` 9⭐, `🌈 Brigada de Honor` 12⭐), selector `#cosmetic-aura-select` en lobby, renderizado en `js/entities.js` y sincronización en red (`au`).

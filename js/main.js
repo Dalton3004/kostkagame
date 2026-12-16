@@ -74,8 +74,8 @@ const GUIDE_MINIGAMES = [
     type: "mesa_mate",
     icon: "🧉",
     title: "Cebar un Buen Mate",
-    spec: "Buff +50% velocidad",
-    desc: "Cebá hasta la franja verde y soltá para ganar +50% de velocidad y facilitar los minijuegos por 15s.",
+    spec: "Gero Baroni (Buff +50% Vel.)",
+    desc: "Frená el termo en 80°C y cebá hasta la línea de espuma (centro dorado = ¡CRÍTICO! y Gero completa de una).",
   },
 ];
 
