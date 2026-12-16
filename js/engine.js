@@ -719,8 +719,19 @@ export class GameEngine {
     this.shakeIntensity = 0;
     this.flashAlpha = 0;
     this.lastActionHint = "";
+    this._vignetteGrad = null;
+    this._vignetteW = 0;
+    this._vignetteH = 0;
+    this.MAX_PARTICLES = 64;
+    this.MAX_FLOATING_TEXTS = 24;
+    this.MAX_PINGS = 12;
 
     this.context = this.buildUpdateContext();
+  }
+
+  addPing(ping) {
+    if (this.pings.length >= this.MAX_PINGS) this.pings.shift();
+    this.pings.push(ping);
   }
 
   buildUpdateContext() {
@@ -735,10 +746,12 @@ export class GameEngine {
       soundFX: this.soundFX,
       spawnFX: (fxType, x, y) => {
         if (this.config.fx && this.config.fx[fxType]) {
+          if (this.particles.length >= this.MAX_PARTICLES) this.particles.shift();
           this.particles.push(new ParticleFX(fxType, x, y, this.config.fx));
         }
       },
       addFloatingText: (text, x, y, color) => {
+        if (this.floatingTexts.length >= this.MAX_FLOATING_TEXTS) this.floatingTexts.shift();
         this.floatingTexts.push(new FloatingText(text, x, y, color));
       },
       onBotFix: (idx, bot) => {
@@ -1244,7 +1257,7 @@ export class GameEngine {
 
   applyTacticalEmote(code, sender) {
     if (!sender) return;
-    this.pings.push({
+    this.addPing({
       x: sender.x + 32,
       y: sender.y + 48,
       color: sender.color || "#fde047",
@@ -1553,7 +1566,7 @@ export class GameEngine {
     const meta = lp.skillMeta || SKILL_META[lp.specialty] || SKILL_META.banco;
     lp.skillCooldown = lp.mateBuffTimer > 0 ? lp.skillMaxCooldown * 0.75 : lp.skillMaxCooldown;
     lp.triggerEmote(pickBark(lp.charId, "skill") || `${meta.icon} ¡${meta.name}!`, 2.2);
-    this.pings.push({
+    this.addPing({
       x: lp.x + 32,
       y: lp.y + 44,
       color: meta.color || "#c084fc",
@@ -2044,7 +2057,7 @@ export class GameEngine {
         if (p && !p.isLocal) {
           const meta = p.skillMeta || SKILL_META[p.specialty] || SKILL_META.banco;
           p.triggerEmote(`${meta.icon} ¡${meta.name}!`, 2.0);
-          this.pings.push({
+          this.addPing({
             x: p.x + 32,
             y: p.y + 44,
             color: meta.color || "#c084fc",
@@ -2730,18 +2743,24 @@ export class GameEngine {
     // 1. Mapa pre-renderizado
     ctx.drawImage(this.mapCanvas, 0, 0);
 
-    // 1a. Resplandor cálido y llamas animadas de velas en el altar
+    // 1a. Resplandor cálido y llamas animadas de velas en el altar (gradiente cacheado)
     if (this.altarTiles.length && typeof ctx.createRadialGradient === "function") {
       const flicker = 0.88 + 0.12 * Math.sin(this.time * 7.5);
       for (const a of this.altarTiles) {
         const ax = a.x + 32;
         const ay = a.y + 38;
-        const g = ctx.createRadialGradient(ax, ay, 6, ax, ay, 88);
-        g.addColorStop(0, `rgba(253, 224, 71, ${(0.22 * flicker).toFixed(3)})`);
-        g.addColorStop(0.5, `rgba(251, 146, 60, ${(0.1 * flicker).toFixed(3)})`);
-        g.addColorStop(1, "rgba(251, 146, 60, 0)");
-        ctx.fillStyle = g;
+        if (!a._glowGrad) {
+          const g = ctx.createRadialGradient(ax, ay, 6, ax, ay, 88);
+          g.addColorStop(0, "rgba(253, 224, 71, 0.22)");
+          g.addColorStop(0.5, "rgba(251, 146, 60, 0.10)");
+          g.addColorStop(1, "rgba(251, 146, 60, 0)");
+          a._glowGrad = g;
+        }
+        ctx.save();
+        ctx.globalAlpha = flicker;
+        ctx.fillStyle = a._glowGrad;
         ctx.fillRect(ax - 88, ay - 88, 176, 176);
+        ctx.restore();
 
         for (const [ci, cxOff] of [14, 48].entries()) {
           const sway = Math.round(Math.sin(this.time * 13 + a.col + ci * 2.1));
@@ -2756,17 +2775,23 @@ export class GameEngine {
       }
     }
 
-    // 1a-ext. Halo cálido en faroles coloniales de atrio/portón
+    // 1a-ext. Halo cálido en faroles coloniales de atrio/portón (gradiente cacheado)
     if (this.lanternTiles.length && typeof ctx.createRadialGradient === "function") {
       for (let i = 0; i < this.lanternTiles.length; i++) {
         const ln = this.lanternTiles[i];
-        const pulse = 0.2 + 0.04 * Math.sin(this.time * 4.2 + i * 1.4);
-        const lg = ctx.createRadialGradient(ln.x, ln.y, 4, ln.x, ln.y, 58);
-        lg.addColorStop(0, `rgba(254, 240, 138, ${pulse.toFixed(3)})`);
-        lg.addColorStop(0.55, `rgba(251, 191, 36, ${(pulse * 0.45).toFixed(3)})`);
-        lg.addColorStop(1, "rgba(251, 191, 36, 0)");
-        ctx.fillStyle = lg;
+        if (!ln._glowGrad) {
+          const lg = ctx.createRadialGradient(ln.x, ln.y, 4, ln.x, ln.y, 58);
+          lg.addColorStop(0, "rgba(254, 240, 138, 0.24)");
+          lg.addColorStop(0.55, "rgba(251, 191, 36, 0.108)");
+          lg.addColorStop(1, "rgba(251, 191, 36, 0)");
+          ln._glowGrad = lg;
+        }
+        const pulse = (0.2 + 0.04 * Math.sin(this.time * 4.2 + i * 1.4)) / 0.24;
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = ln._glowGrad;
         ctx.fillRect(ln.x - 58, ln.y - 58, 116, 116);
+        ctx.restore();
       }
     }
 
@@ -3039,13 +3064,18 @@ export class GameEngine {
       this.eventDirector.drawOverlay(ctx, W, H, this.time);
     }
 
-    // 6b. Viñeta cálida sutil en los bordes del mapa
+    // 6b. Viñeta cálida sutil en los bordes del mapa (gradiente cacheado por tamaño)
     if (typeof ctx.createRadialGradient === "function") {
+      if (!this._vignetteGrad || this._vignetteW !== W || this._vignetteH !== H) {
+        const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.max(W, H) * 0.72);
+        vg.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vg.addColorStop(1, "rgba(10, 8, 18, 0.24)");
+        this._vignetteGrad = vg;
+        this._vignetteW = W;
+        this._vignetteH = H;
+      }
       ctx.save();
-      const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.max(W, H) * 0.72);
-      vg.addColorStop(0, "rgba(0, 0, 0, 0)");
-      vg.addColorStop(1, "rgba(10, 8, 18, 0.24)");
-      ctx.fillStyle = vg;
+      ctx.fillStyle = this._vignetteGrad;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }

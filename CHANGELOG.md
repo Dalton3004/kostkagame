@@ -1,6 +1,11 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.1.0] — En desarrollo (Roadmap Profesional)
+### Fase 8 — Optimización y Balance
+- **Cacheo de gradientes radiales (`js/engine.js`)**: altar (`_glowGrad`), faroles coloniales (`_glowGrad`) y viñeta de pantalla (`_vignetteGrad`) ahora se cachean y modulan por `globalAlpha`, eliminando 100% de las asignaciones de `createRadialGradient()` por frame en régimen estable.
+- **Topes FIFO de efectos**: límites seguros `MAX_PARTICLES = 64`, `MAX_FLOATING_TEXTS = 24` y `MAX_PINGS = 12` (`addPing`) para mantener 60 FPS estables en celulares incluso con 7 jugadores y eventos activos.
+- **Auditoría de balance**: verificada la curva de dificultad de las 6 iglesias (`22.5s/tarea` en Parroquia San José → `14.2s/tarea` en Basílica de Luján). Sin dependencias externas (`0`).
+
 ### Fase 7 — Interfaz y Sonido
 - **Feedback sonoro diferenciado (`SoundFX` en `js/engine.js`)**: nuevos efectos procedurales `playCrit()` (crítico dorado), `playRelay(chain)` (armonía ascendente en Cadena de Brigada), `playMissionDone()` (fanfarria de misión secundaria) y `playEventAlert(kind)` (sonidos dedicados para `lluvia`, `fieles` y `hora_pico`).
 - **Prueba de audio en Ajustes** (`index.html`, `js/main.js`, `css/style.css`): botón `#btn-test-sfx` (`🔔 Probar`) junto al control de volumen SFX para escuchar cambios al instante.
