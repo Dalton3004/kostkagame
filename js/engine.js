@@ -2,6 +2,7 @@ import { TILE_CODES, SOLID_TILES, DIFFICULTIES, getStarRating, getTimeLimit } fr
 import { ChurchObject, ParticleFX, FloatingText, PowerUp, Player, PLAYER_COLORS, OBJECT_LABELS, SKILL_META } from "./entities.js";
 import { MissionTracker } from "./missions.js";
 import { EventDirector } from "./events.js";
+import { pickBark, ConfettiSystem } from "./personality.js";
 
 const PREFERS_REDUCED_MOTION =
   typeof window !== "undefined" &&
@@ -675,6 +676,8 @@ export class GameEngine {
     this.lastSentDash = false;
     this.missions = null;
     this.eventDirector = null;
+    this.confetti = new ConfettiSystem();
+    this.celebrateRafId = null;
 
     // Game feel
     this.shakeTime = 0;
@@ -723,6 +726,11 @@ export class GameEngine {
     this.paused = false;
     this.missions = new MissionTracker(level.id);
     this.eventDirector = new EventDirector();
+    this.confetti.clear();
+    if (this.celebrateRafId) {
+      cancelAnimationFrame(this.celebrateRafId);
+      this.celebrateRafId = null;
+    }
 
     this.phases =
       Array.isArray(level.phases) && level.phases.length > 0
@@ -1143,6 +1151,10 @@ export class GameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.celebrateRafId) {
+      cancelAnimationFrame(this.celebrateRafId);
+      this.celebrateRafId = null;
+    }
     if (this.minigames) this.minigames.close(true);
     this.activeObjectIdx = null;
     this.pendingClaimIdx = null;
@@ -1505,7 +1517,7 @@ export class GameEngine {
 
     const meta = lp.skillMeta || SKILL_META[lp.specialty] || SKILL_META.banco;
     lp.skillCooldown = lp.mateBuffTimer > 0 ? lp.skillMaxCooldown * 0.75 : lp.skillMaxCooldown;
-    lp.triggerEmote(`${meta.icon} ¡${meta.name}!`, 2.0);
+    lp.triggerEmote(pickBark(lp.charId, "skill") || `${meta.icon} ¡${meta.name}!`, 2.2);
     this.pings.push({
       x: lp.x + 32,
       y: lp.y + 44,
@@ -1812,6 +1824,9 @@ export class GameEngine {
     }
 
     this.score += pts;
+    if (who && isSpec) {
+      who.triggerBark(pickBark(who.charId, "spec"), 2.0);
+    }
 
     obj.triggerFixPulse();
     this.soundFX.playComplete();
@@ -2614,6 +2629,27 @@ export class GameEngine {
 
     if (won) {
       this.soundFX.playVictory();
+      this.confetti.burst(this.canvas.width || 1152, this.canvas.height || 768, 85);
+      this.players.forEach((pl, idx) => {
+        pl.celebrating = true;
+        pl.celebratePhase = idx * 0.9;
+        pl.triggerEmote(pickBark(pl.charId, "win"), 4.2);
+      });
+      if (typeof requestAnimationFrame === "function") {
+        let lastT = performance.now();
+        const celebrateTick = (now) => {
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+          lastT = now;
+          this.confetti.update(dt);
+          this.render();
+          if (this.confetti.active && !this.running) {
+            this.celebrateRafId = requestAnimationFrame(celebrateTick);
+          } else {
+            this.celebrateRafId = null;
+          }
+        };
+        this.celebrateRafId = requestAnimationFrame(celebrateTick);
+      }
       const stars = getStarRating(this.level, tr, this.timeLimit);
       this.ui.showResultModal({
         won: true,
@@ -2986,6 +3022,11 @@ export class GameEngine {
       ctx.fillStyle = "#fff7cc";
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
+    }
+
+    // 7b. Confeti de celebración de victoria (Fase 6)
+    if (this.confetti && this.confetti.active) {
+      this.confetti.draw(ctx);
     }
 
     // 8. Cartel cinemático al iniciar cada fase o sector

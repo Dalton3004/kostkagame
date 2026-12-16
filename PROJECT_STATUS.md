@@ -11,10 +11,11 @@
 - **FASE 3 — Cooperación Activa**: Completada (*Cadena de Brigada* por relevos en `≤ 4.5s` con bonus creciente `+75..+300 pts`, y *Asistencia en Vivo* `🤝 ASISTIDO` en `js/minigames.js` / `js/engine.js`).
 - **FASE 4 — Progresión, Cosméticos y Desafío del Día**: Completada (`js/progression.js`, 5 auras cosméticas desbloqueables por estrellas con renderizado y sync `au`, y `#daily-challenge-card` determinista).
 - **FASE 5 — Minijuegos**: Completada (minijuego dedicado de 2 pasos para **Mesa de Mate** `mesa_mate`: Termo a `80°C` + Cebado vertical con espuma y crítico de 1 tiro para Gero Baroni, más bonus `assisted` en `pared_rota` y `sonido`).
+- **FASE 6 — Personalidad y Animaciones**: Completada (`js/personality.js` con frases características para los 7 personajes al reparar especialidad / activar `[Q]` / ganar, `ConfettiSystem` en Canvas 2D y saltitos de festejo grupal al vencer).
 
 ## Funcionalidades implementadas
 - **Motor Canvas 2D** (`js/engine.js`): mapas `18×12` (`1152×768`), 6 iglesias multifase (exterior + interior), apagón con canvas auxiliar, `screenShake`, partículas, pings tácticos y `SoundFX` procedural.
-- **7 Personajes** (`assets/sprites_config.json`, `js/entities.js`): `Cata`, `Feli`, `Mati`, `Pili Villa`, `Iri`, `Gero Baroni` y `Pato`, cada uno con especialidad y habilidad activa `[Q]` (`SKILL_META`).
+- **7 Personajes** (`assets/sprites_config.json`, `js/entities.js`, `js/personality.js`): `Cata`, `Feli`, `Mati`, `Pili Villa`, `Iri`, `Gero Baroni` y `Pato`, cada uno con especialidad, habilidad activa `[Q]` (`SKILL_META`), frases propias (`CHARACTER_BARKS`) y celebración de victoria con confeti y saltitos.
 - **Misiones Secundarias** (`js/missions.js`): 2 objetivos opcionales por partida, bonus `+200/+250 pts`, chips `#hud-missions` y resumen en `#result-missions`.
 - **Eventos Dinámicos** (`js/events.js`): lluvia exterior con gotas animadas y bonus `+50 pts` en manchas, pedidos urgentes en cadena (`Primeros Fieles`) y `Hora Pico x2` en el tramo final, con sincronización `st.ev`.
 - **Cooperación Activa** (`js/engine.js`, `js/minigames.js`): relevos *Cadena de Brigada* entre jugadores/bots distintos en `≤ 4.5s` y asistencia en vivo (`🤝 ASISTIDO`, cursor 15% más controlable y zona verde ampliada).
@@ -25,8 +26,8 @@
 - **Progresión base** (`js/levels.js`): récords por iglesia, estrellas, logros y rangos en `localStorage`.
 
 ## Problemas conocidos / Deuda técnica
-- `js/engine.js` (~2.9k L) y `js/main.js` (~2.0k L) siguen siendo extensos; mantener lógica nueva en módulos dedicados.
+- `js/engine.js` (~3.0k L) y `js/main.js` (~2.0k L) siguen siendo extensos; mantener lógica nueva en módulos dedicados.
 - Las suites de prueba actuales viven fuera del repo (se consolidarán en `npm test` en Fase 9).
 
 ## Próxima tarea
-- **FASE 6 — Personalidad y Animaciones** (esperando aprobación): frases/barks característicos por personaje al completar tareas o activar `[Q]`, celebración grupal de victoria con confeti en Canvas y micro-animaciones de reacción.
+- **FASE 7 — Interfaz y Sonido** (esperando aprobación): feedback sonoro diferenciado (fanfarria de relevo/misión/crítico/evento en `SoundFX`), controles de volumen independientes (SFX/Música) y pulido visual de HUD/transiciones.

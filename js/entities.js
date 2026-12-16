@@ -659,6 +659,8 @@ export class Player {
     this.matesCount = 0;
     this.emoteText = "";
     this.emoteTimer = 0;
+    this.celebrating = false;
+    this.celebratePhase = 0;
 
     // Sprint / Dash y Piso mojado
     this.dashTimer = 0;
@@ -692,6 +694,13 @@ export class Player {
   }
 
   triggerEmote(text, duration = 2.4) {
+    this.emoteText = text;
+    this.emoteTimer = duration;
+  }
+
+  triggerBark(text, duration = 2.0) {
+    if (!text) return;
+    if (this.emoteTimer > 0.4) return;
     this.emoteText = text;
     this.emoteTimer = duration;
   }
@@ -1249,7 +1258,10 @@ export class Player {
       ctx.restore();
     }
 
-    this.animator.draw(ctx, sheet, Math.round(this.x), Math.round(this.y), this.flipX);
+    const bounceY = this.celebrating
+      ? -Math.round(Math.abs(Math.sin(performance.now() * 0.011 + this.celebratePhase)) * 10)
+      : 0;
+    this.animator.draw(ctx, sheet, Math.round(this.x), Math.round(this.y) + bounceY, this.flipX);
 
     ctx.save();
     const specIcon = OBJECT_LABELS[this.specialty]?.icon || "";

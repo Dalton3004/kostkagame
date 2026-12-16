@@ -1,6 +1,12 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.1.0] — En desarrollo (Roadmap Profesional)
+### Fase 6 — Personalidad y Animaciones
+- Nuevo módulo `js/personality.js` (`CHARACTER_BARKS`, `pickBark`, `ConfettiSystem`) con frases propias para los 7 personajes (`Cata`, `Feli`, `Mati`, `Pili Villa`, `Iri`, `Gero Baroni`, `Pato`) en especialidad, habilidad `[Q]` y victoria.
+- **Barks en partida** (`js/entities.js`, `js/engine.js`): `Player.triggerBark()` muestra globos de diálogo al reparar tareas de su especialidad sin pisar emotes manuales recientes, y al activar `[Q]`.
+- **Celebración de victoria**: lluvia de confeti en Canvas 2D (`ConfettiSystem`, 85 piezas animadas), saltitos sincronizados de toda la brigada (`Player.celebrating`) y gritos de festejo al completar la iglesia.
+- Sin nuevas dependencias externas (`0`).
+
 ### Fase 5 — Minijuegos
 - **Minijuego dedicado de Mesa de Mate (`makeMateGame`)** en `js/minigames.js` y `css/style.css`: ritual de 2 pasos con termómetro oscilante (`60°C–100°C`, objetivo `80°C`) y mate vertical con espuma y franja objetivo.
 - **Crítico de Especialista (`Gero Baroni`)**: acertar el centro dorado en `80°C` completa el cebado en 1 solo paso (`⚡ ¡CEBADO MAESTRO 80°C!`).
