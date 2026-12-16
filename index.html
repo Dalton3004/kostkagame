@@ -94,6 +94,15 @@
           <select id="start-level-select" class="visually-hidden" tabindex="-1" aria-hidden="true"></select>
         </div>
 
+        <div id="daily-challenge-card" class="daily-card" role="region" aria-label="Desafío del Día">
+          <div class="daily-card-info">
+            <span class="daily-tag">📅 DESAFÍO DEL DÍA</span>
+            <strong id="daily-title">Cargando desafío…</strong>
+            <small id="daily-meta"></small>
+          </div>
+          <button id="btn-play-daily" type="button" class="btn-mini daily-btn">JUGAR →</button>
+        </div>
+
         <div class="menu-actions">
           <button id="btn-solo" type="button" class="btn-ghost btn-solo">JUGAR SOLO (1P) →</button>
           <button id="btn-quick-match" type="button" class="btn-ghost btn-quick">⚡ PARTIDA RÁPIDA ONLINE</button>
@@ -163,17 +172,23 @@
           </div>
         </section>
 
-        <div id="solo-bot-row" class="solo-bot-row hidden">
-          <label for="solo-bot-select">🤖 Compas Bot (Modo Solo):</label>
-          <select id="solo-bot-select" class="lobby-level-select" aria-label="Cantidad de compañeros bot en modo solo">
-            <option value="1" selected>🤖 1 Compa Bot</option>
-            <option value="2">🤖🤖 2 Compas Bot</option>
-            <option value="3">🤖🤖🤖 3 Compas Bot</option>
-            <option value="4">🤖🤖🤖🤖 4 Compas Bot</option>
-            <option value="5">🤖x5 5 Compas Bot</option>
-            <option value="6">🤖x6 6 Compas Bot (¡Brigada de 7 completa!)</option>
-            <option value="0">🧍 Solo vos</option>
-          </select>
+        <div class="lobby-options-bar">
+          <div id="solo-bot-row" class="solo-bot-row hidden">
+            <label for="solo-bot-select">🤖 Compas Bot (Modo Solo):</label>
+            <select id="solo-bot-select" class="lobby-level-select" aria-label="Cantidad de compañeros bot en modo solo">
+              <option value="1" selected>🤖 1 Compa Bot</option>
+              <option value="2">🤖🤖 2 Compas Bot</option>
+              <option value="3">🤖🤖🤖 3 Compas Bot</option>
+              <option value="4">🤖🤖🤖🤖 4 Compas Bot</option>
+              <option value="5">🤖x5 5 Compas Bot</option>
+              <option value="6">🤖x6 6 Compas Bot (¡Brigada de 7 completa!)</option>
+              <option value="0">🧍 Solo vos</option>
+            </select>
+          </div>
+          <div id="cosmetic-aura-row" class="solo-bot-row">
+            <label for="cosmetic-aura-select">✨ Aura:</label>
+            <select id="cosmetic-aura-select" class="lobby-level-select" aria-label="Aura cosmética del personaje"></select>
+          </div>
         </div>
 
         <div id="character-grid" class="character-grid" data-count="3">

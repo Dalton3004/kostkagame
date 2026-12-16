@@ -12,6 +12,13 @@ import {
   getBrigadeRank,
   resetProgress,
 } from "./levels.js";
+import {
+  getUnlockedAuras,
+  getSelectedAura,
+  saveSelectedAura,
+  getDailyChallenge,
+  markDailyCompleted,
+} from "./progression.js";
 import { OBJECT_LABELS, PLAYER_COLORS, SKILL_META } from "./entities.js";
 import { SoundFX, InputHandler, GameEngine } from "./engine.js";
 import { MinigameManager } from "./minigames.js";
@@ -406,6 +413,58 @@ async function init() {
 
   renderLevelPicker();
 
+  // ===================== DESAFÍO DEL DÍA Y AURAS (FASE 4) =====================
+  let activeDailyChallenge = null;
+  const dailyCardEl = document.getElementById("daily-challenge-card");
+  const dailyTitleEl = document.getElementById("daily-title");
+  const dailyMetaEl = document.getElementById("daily-meta");
+  const playDailyBtn = document.getElementById("btn-play-daily");
+  const auraSelectEl = document.getElementById("cosmetic-aura-select");
+
+  function refreshDailyCard() {
+    if (!dailyCardEl) return;
+    const daily = getDailyChallenge();
+    const diffLabel = DIFFICULTIES[daily.difficulty]?.label || "Normal";
+    if (dailyTitleEl) {
+      dailyTitleEl.textContent = `${daily.levelName} · ${daily.modifier.icon} ${daily.modifier.label}`;
+    }
+    if (dailyMetaEl) {
+      dailyMetaEl.textContent = daily.completed
+        ? `✅ Completado hoy · Bonus +${daily.modifier.bonusPts} pts · ${diffLabel}`
+        : `Dificultad ${diffLabel} · Bonus +${daily.modifier.bonusPts} pts · Hoy (${daily.dateKey})`;
+    }
+    dailyCardEl.classList.toggle("done", !!daily.completed);
+    if (playDailyBtn) {
+      playDailyBtn.textContent = daily.completed ? "REJUGAR →" : "JUGAR →";
+    }
+  }
+
+  function refreshAuraPicker() {
+    if (!auraSelectEl) return;
+    const totalStars = getTotalStars();
+    const auras = getUnlockedAuras(totalStars);
+    const current = getSelectedAura(totalStars);
+    auraSelectEl.innerHTML = "";
+    auras.forEach((a) => {
+      const opt = document.createElement("option");
+      opt.value = a.id;
+      opt.disabled = !a.unlocked;
+      opt.textContent = a.unlocked
+        ? `${a.icon} ${a.name}`
+        : `🔒 ${a.name} (${a.minStars}⭐)`;
+      auraSelectEl.appendChild(opt);
+    });
+    auraSelectEl.value = current;
+  }
+
+  if (auraSelectEl) {
+    auraSelectEl.addEventListener("change", () => {
+      saveSelectedAura(auraSelectEl.value);
+      soundFX.playSelect();
+    });
+  }
+  refreshDailyCard();
+
   // ===================== LOBBY Y SELECTOR DE PERSONAJE ÚNICO =====================
   const gridEl = document.getElementById("character-grid");
   const roomPanelEl = document.getElementById("room-panel");
@@ -441,6 +500,7 @@ async function init() {
 
   function renderLobby() {
     if (!session || !session.room) return;
+    refreshAuraPicker();
     const room = session.room;
     const isOnline = session.online;
     const isHost = session.isHost;
@@ -1034,6 +1094,13 @@ async function init() {
         });
         showUnlockedAchievements(newlyUnlocked);
         refreshRankChip();
+        if (activeDailyChallenge) {
+          const bonusPts = activeDailyChallenge.modifier?.bonusPts || 0;
+          markDailyCompleted(activeDailyChallenge.dateKey, sc + bonusPts);
+          showToast(`🏆 ¡Desafío del Día completado! (+${bonusPts} pts)`);
+          activeDailyChallenge = null;
+        }
+        refreshDailyCard();
 
         badge.textContent = "¡MISIÓN CUMPLIDA!";
         badge.classList.remove("fail");
@@ -1196,10 +1263,12 @@ async function init() {
     document.getElementById("hud-level-name").textContent = lvl.name;
     updateHudRoom();
 
+    const localAura = getSelectedAura(getTotalStars());
     const roster = (room ? room.players : session.players).map((p) => ({
       id: p.id,
       name: p.name,
       charId: p.charId || charIds[0],
+      aura: p.id === session.selfId ? localAura : "none",
     }));
 
     const requestedBots = session.online
@@ -1352,10 +1421,29 @@ async function init() {
     });
   }
 
+  // Desafío del Día (1 jugador + compas bot opcionales, iglesia y dificultad determinísticas)
+  if (playDailyBtn) {
+    playDailyBtn.addEventListener("click", () => {
+      soundFX.ensureContext();
+      setNetStatus("");
+      closeSession();
+      const daily = getDailyChallenge();
+      activeDailyChallenge = daily;
+      const lvl = LEVELS[daily.levelIdx] || LEVELS[0];
+      const s = new LocalSession(getMyName(), daily.levelIdx, daily.difficulty);
+      attachSession(s);
+      autoPickFirstFree(s);
+      renderLobby();
+      showScreen("select");
+      showToast(`📅 Desafío del Día: ${lvl.name} (${daily.modifier.label})`);
+    });
+  }
+
   // Jugar Solo (1 jugador, offline)
   document.getElementById("btn-solo").addEventListener("click", () => {
     soundFX.ensureContext();
     setNetStatus("");
+    activeDailyChallenge = null;
     closeSession();
     const s = new LocalSession(getMyName(), currentLevelIdx, settings.difficulty);
     attachSession(s);
@@ -1366,6 +1454,7 @@ async function init() {
 
   async function createOnlineRoom(toastMsg = "") {
     if (connecting) return;
+    activeDailyChallenge = null;
     soundFX.ensureContext();
     setNetStatus("🌐 Conectando sala online…");
     connecting = true;
@@ -1420,6 +1509,7 @@ async function init() {
 
   async function joinRoomByCode(rawCode) {
     if (connecting) return;
+    activeDailyChallenge = null;
     const code = String(rawCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
     if (code.length !== 4) {
       setNetStatus("Ingresá un código de sala de 4 letras o números.");

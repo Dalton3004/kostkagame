@@ -2686,6 +2686,63 @@ button:focus-visible,
   box-shadow: 0 0 14px rgba(250, 204, 21, 0.45);
 }
 
+/* Fase 4: Desafío del Día y selector de auras */
+.daily-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(135deg, rgba(88, 28, 135, 0.42) 0%, rgba(30, 58, 138, 0.42) 100%);
+  border: 2px solid rgba(250, 204, 21, 0.65);
+  border-radius: 12px;
+  padding: 9px 12px;
+  text-align: left;
+}
+
+.daily-card.done {
+  border-color: rgba(74, 222, 128, 0.7);
+  background: linear-gradient(135deg, rgba(20, 83, 45, 0.45) 0%, rgba(15, 23, 42, 0.55) 100%);
+}
+
+.daily-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.daily-tag {
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  color: var(--accent-gold);
+}
+
+.daily-card-info strong {
+  font-size: 0.9rem;
+  color: #fff;
+}
+
+.daily-card-info small {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+}
+
+.daily-btn {
+  background: var(--accent-gold);
+  color: #1e1b2e;
+  border-color: #fef08a;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.lobby-options-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .dash-btn {
     width: 58px;

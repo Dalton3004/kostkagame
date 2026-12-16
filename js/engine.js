@@ -786,6 +786,7 @@ export class GameEngine {
         color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
         charId: entry.charId,
         charConfig: charConf,
+        aura: entry.aura || "none",
         x: spawn.col * tileSize,
         y: spawn.row * tileSize,
         animator: new SpriteAnimator(charConf.animations, "idle"),

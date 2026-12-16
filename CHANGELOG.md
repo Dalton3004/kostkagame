@@ -1,6 +1,12 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.1.0] — En desarrollo (Roadmap Profesional)
+### Fase 4 — Progresión, Cosméticos y Desafío del Día
+- Nuevo módulo `js/progression.js` (`AURA_CATALOG`, `DAILY_MODIFIERS`, persistencia retrocompatible en `localStorage`).
+- **Cosméticos desbloqueables por estrellas**: 5 auras animadas bajo los pies del personaje (`✨ Clásico` 0⭐, `🌟 Aura Dorada` 3⭐, `🧉 Brisa Matera` 6⭐, `⚡ Chispa Celeste` 9⭐, `🌈 Brigada de Honor` 12⭐), selector `#cosmetic-aura-select` en lobby, renderizado en `js/entities.js` y sincronización en red (`au`).
+- **Desafío del Día determinista**: tarjeta `#daily-challenge-card` en el menú principal con iglesia, modificador (`Ritmo Relámpago` / `Servicio Ejemplar` / `Desafío Caos`) y bonus de puntaje por fecha local, lanzamiento directo con `#btn-play-daily` y estado `✅ Completado hoy`.
+- Sin nuevas dependencias externas (`0`).
+
 ### Fase 3 — Cooperación Activa
 - **Cadena de Brigada (Relevos)**: en `js/engine.js`, reparaciones alternadas entre jugadores o bots distintos en `≤ 4.5s` incrementan `relayChain` (hasta `x5`), otorgan `+75..+300 pts` extra y muestran texto flotante `🤝 ¡Relevo xN!`.
 - **Asistencia en Vivo (`assisted`)**: en `js/engine.js` y `js/minigames.js`, si un compañero está a `≤ 145px` al abrir un minijuego, se activa la insignia `🤝 Asistido` / `🤝 Asistencia Co-op`, cursor 15% más controlable, zona verde ampliada en martillo y etiqueta `🤝 ASISTIDO` en el vínculo co-op del canvas.

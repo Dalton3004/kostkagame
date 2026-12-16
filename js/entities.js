@@ -630,12 +630,13 @@ export function findNextWaypointBFS(map, tileSize, objects, startX, startY, goal
 }
 
 export class Player {
-  constructor({ id = "local", isLocal = true, isBot = false, playerIndex = 1, name, customName, color, charId, charConfig, x, y, animator }) {
+  constructor({ id = "local", isLocal = true, isBot = false, playerIndex = 1, name, customName, color, charId, charConfig, aura = "none", x, y, animator }) {
     this.id = id;
     this.isLocal = isLocal;
     this.isBot = !!isBot;
     this.playerIndex = playerIndex;
     this.charId = charId;
+    this.aura = aura || "none";
     this.customName = name || customName || charConfig.name;
     this.name = this.customName;
     this.color = color || PLAYER_COLORS[(playerIndex - 1) % PLAYER_COLORS.length];
@@ -1136,6 +1137,7 @@ export class Player {
     this.flipX = !!st.f;
     this.busy = !!st.b;
     if (st.d) this.dashTimer = Math.max(this.dashTimer, 0.16);
+    if (typeof st.au === "string") this.aura = st.au;
     this.workProgress = Number(st.w) || 0;
     this.mateBuffTimer = Number(st.m) || 0;
   }
@@ -1173,6 +1175,7 @@ export class Player {
       f: this.flipX ? 1 : 0,
       b: this.busy ? 1 : 0,
       d: this.dashTimer > 0 ? 1 : 0,
+      au: this.aura || "none",
       w: Math.round(this.workProgress * 100) / 100,
       m: Math.round(this.mateBuffTimer * 10) / 10,
     };
@@ -1187,6 +1190,31 @@ export class Player {
     ctx.ellipse(this.x + 32, this.y + 58, 15, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    // Aura cosmética desbloqueable bajo los pies (Fase 4)
+    if (this.aura && this.aura !== "none") {
+      const nowSec = typeof performance !== "undefined" ? performance.now() / 1000 : 0;
+      const pulse = 1 + 0.08 * Math.sin(nowSec * 5);
+      const auraColor =
+        this.aura === "dorado"
+          ? "#facc15"
+          : this.aura === "mate"
+            ? "#4ade80"
+            : this.aura === "celeste"
+              ? "#38bdf8"
+              : `hsl(${Math.round((nowSec * 120) % 360)}, 90%, 66%)`;
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      ctx.strokeStyle = auraColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(this.x + 32, this.y + 57, 21 * pulse, 8.5 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = auraColor;
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Aro sutil bajo los pies para ubicar rápido a tu propio personaje
     if (this.isLocal) {
