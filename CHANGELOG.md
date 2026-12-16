@@ -1,6 +1,10 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.2.0] — Dirección Artística: Cozy · Artisan · Hybrid (En curso)
+### Fase 2 — Menú principal
+- Renovado integralmente `#screen-menu` en `css/style.css`: `.menu-card` en `--color-white-warm` con borde `--color-sand`, título en `--color-charcoal` + `--color-terracotta`, `.level-card` artesanales con sello pixel-art `--color-wood`/`--color-terracotta`, `#daily-challenge-card` en crema/mostaza (y salvia al completarlo), `.open-rooms-box` y botones `.btn-quick` (terracota) / `.btn-solo` (oliva).
+- Verificado visualmente en Desktop (`1280×860`) y Móvil Horizontal (`844×390`): `0` errores JS, `0` restos violetas y `0` overflow horizontal.
+
 ### Fase 1 — Sistema de diseño y variables CSS
 - Centralizada la paleta oficial de 10 variables (`--color-olive` a `--color-wood`) y tokens semánticos (`--surface-*`, `--ink-*`, `--border-*`, `--shadow-*`, `--radius-*`) en `css/style.css`.
 - Fondo base migrado a lienzo cálido artesanal (`--color-cream` con trama punteada discreta en `--color-wood`), tinta `--color-charcoal` y tipografía principal `Nunito`.

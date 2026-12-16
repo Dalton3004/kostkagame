@@ -36,5 +36,5 @@
 
 ## Próxima tarea
 - **Dirección Artística (COZY · ARTISAN · HYBRID)**:
-  - **FASE 0 (Auditoría)** y **FASE 1 (Sistema de diseño y variables CSS)**: Completadas (`css/style.css`: 10 tokens oficiales `--color-olive`..`--color-wood`, alias semánticos, fondo artesanal crema/arena, tipografía `Nunito` y botones/toast base).
-  - **Siguiente — FASE 2 (Menú principal)** (esperando aprobación): renovar `#screen-menu`, tarjeta principal, selector de iglesias, `#daily-challenge-card`, salas abiertas y botones de acción.
+  - **FASE 0 (Auditoría)**, **FASE 1 (Sistema de diseño y variables CSS)** y **FASE 2 (Menú principal)**: Completadas (`css/style.css`: paleta oficial en `#screen-menu`, `.menu-card`, `.level-card`, `#daily-challenge-card`, `.open-rooms-box` y botones de acción; QA Desktop `1280×860` y Móvil `844×390` sin violetas ni overflow).
+  - **Siguiente — FASE 3 (Selección de personajes y lobby)** (esperando aprobación): renovar `#screen-select`, tarjetas de los 7 personajes con retratos pixel-art nítidos sobre crema/madera, `#room-panel`, chat rápido de lobby y selectores de bots/auras.
