@@ -734,8 +734,14 @@ async function init() {
       renderLevelPicker();
       refreshOpenRooms(false);
     }
+    if (name === "menu" || name === "select") {
+      soundFX.startMenuMusic();
+    } else if (name === "game") {
+      soundFX.stopMusic();
+    }
   };
   document.body.dataset.screen = "menu";
+  soundFX.startMenuMusic();
 
   // ===================== CONTROLES TÁCTILES Y MODALES EXTRA =====================
   const mobileControlsEl = document.getElementById("mobile-controls");

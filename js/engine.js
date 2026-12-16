@@ -252,8 +252,9 @@ export class SoundFX {
 
   playComplete() {
     this.tone(523.25, 0.1, "triangle", 0.1, 0);
-    this.tone(659.25, 0.1, "triangle", 0.1, 0.08);
-    this.tone(783.99, 0.18, "triangle", 0.12, 0.16);
+    this.tone(659.25, 0.1, "triangle", 0.1, 0.075);
+    this.tone(783.99, 0.16, "triangle", 0.11, 0.15);
+    this.tone(1046.5, 0.22, "sine", 0.08, 0.21);
   }
 
   playMate() {
@@ -263,8 +264,8 @@ export class SoundFX {
   }
 
   playSelect() {
-    this.tone(660, 0.06, "square", 0.05, 0);
-    this.tone(990, 0.08, "square", 0.04, 0.05);
+    this.tone(523.25, 0.055, "triangle", 0.07, 0);
+    this.tone(659.25, 0.075, "sine", 0.06, 0.04);
   }
 
   playBell() {
@@ -325,6 +326,31 @@ export class SoundFX {
     }
   }
 
+  startMenuMusic() {
+    if (this.musicMode === "menu" && this.musicInterval) return;
+    this.stopMusic();
+    // Arpegio acústico cálido (C -> Am -> F -> G) estilo cozy indie
+    const arp = [
+      261.63, 329.63, 392.0, 523.25,
+      220.0, 261.63, 329.63, 440.0,
+      174.61, 220.0, 261.63, 349.23,
+      196.0, 246.94, 293.66, 392.0,
+    ];
+    const bass = [130.81, 110.0, 87.31, 98.0];
+    this.noteIndex = 0;
+    this.musicMode = "menu";
+    this.musicInterval = setInterval(() => {
+      if (!this.muted && this.ready) {
+        const idx = this.noteIndex % arp.length;
+        this.tone(arp[idx], 0.34, "sine", 0.028, 0, true);
+        if (idx % 4 === 0) {
+          this.tone(bass[Math.floor(idx / 4) % bass.length], 0.65, "triangle", 0.022, 0, true);
+        }
+        this.noteIndex++;
+      }
+    }, 440);
+  }
+
   startMusic() {
     this.stopMusic();
     const melody = [
@@ -333,11 +359,16 @@ export class SoundFX {
       261.63, 329.63, 392.0, 523.25,
       493.88, 392.0, 329.63, 293.66,
     ];
+    const bass = [130.81, 146.83, 130.81, 98.0];
     this.noteIndex = 0;
+    this.musicMode = "game";
     this.musicInterval = setInterval(() => {
       if (!this.muted && this.ready) {
-        const freq = melody[this.noteIndex % melody.length];
-        this.tone(freq, 0.16, "triangle", 0.035, 0, true);
+        const idx = this.noteIndex % melody.length;
+        this.tone(melody[idx], 0.16, "triangle", 0.034, 0, true);
+        if (idx % 4 === 0) {
+          this.tone(bass[Math.floor(idx / 4) % bass.length], 0.38, "sine", 0.028, 0, true);
+        }
         this.noteIndex++;
       }
     }, 280);
@@ -348,6 +379,7 @@ export class SoundFX {
       clearInterval(this.musicInterval);
       this.musicInterval = null;
     }
+    this.musicMode = null;
   }
 }
 

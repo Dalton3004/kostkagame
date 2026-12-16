@@ -36,5 +36,5 @@
 
 ## Próxima tarea
 - **Dirección Artística (COZY · ARTISAN · HYBRID)**:
-  - **FASES 0–6 (Auditoría, Design System, Menú, Selección/Lobby, HUD/Cinemática/Minijuegos, Modales y Escenarios)**: Completadas (`js/engine.js`: pasto oliva/salvia, adoquines crema/arena/madera, rejas y faroles coloniales en carbón/mostaza, alfombras mostaza/madera, sombras AO cálidas, velo solar pre-renderizado y cartel de fase en carbón+mostaza; QA visual aprobado con `0` errores JS).
-  - **Siguiente — FASE 7 (Animaciones y sonido)** (esperando aprobación): música cálida de menú (acordeón/guitarra suave procedural en `SoundFX`), acompañamiento de bajo cálido en música de partida, timbres de herramientas más orgánicos y micro-interacciones suaves de hover/recompensa.
+  - **FASES 0–7 (Auditoría, Design System, Menú, Selección/Lobby, HUD/Cinemática/Minijuegos, Modales, Escenarios y Animaciones/Sonido)**: Completadas (`js/engine.js`, `js/main.js`, `css/style.css`: música acústica cálida de menú `startMenuMusic()`, acompañamiento de bajo en partida, timbre marimba/madera en `playSelect()`, armónico final en `playComplete()` y micro-animaciones `.result-stars` / `.ach-card`).
+  - **Última fase — FASE 8 (Revisión integral y consistencia)** (esperando aprobación): barrido final de colores violetas/neón residuales en CSS, QA integral en Desktop (`1280×860`) y Móvil Horizontal (`844×390`), `npm test` y cierre oficial de `v3.2.0`.

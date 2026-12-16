@@ -1,6 +1,11 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.2.0] — Dirección Artística: Cozy · Artisan · Hybrid (En curso)
+### Fase 7 — Animaciones y sonido
+- **Música cálida de menú (`SoundFX.startMenuMusic`)** en `js/engine.js` y `js/main.js`: arpegio acústico suave (`C → Am → F → G`) con bajo cálido que suena en menú/lobby y transiciona limpiamente a la música de partida (sin librerías externas).
+- **Audio de partida y herramientas**: línea de bajo cálida en `startMusic()`, timbre de madera/marimba en `playSelect()` (reemplazando onda cuadrada) y armónico final en `playComplete()`.
+- **Micro-animaciones con intención** (`css/style.css`): `@keyframes starBloom` en `.result-stars` y elevación suave en tarjetas de logros desbloqueados (respetando `prefers-reduced-motion`).
+
 ### Fase 6 — Escenarios y recursos gráficos
 - Armonizado `prerenderMap()` y `render()` en `js/engine.js` hacia la paleta oficial: pasto y arbustos en oliva/salvia (`#555943`/`#73795C`/`#A9B49A`) con floraciones crema/mostaza/terracota, adoquines artesanales en arena/crema/madera (`#D8CBB5`/`#EDE9DC`/`#8C6656`), rejas y faroles coloniales en carbón/mostaza (`#292B26`/`#C9AE67`), sombras AO cálidas, velo solar pre-renderizado (`0` costo por frame) y cartel cinemático de fase en carbón + mostaza.
 - Verificado en navegador (`1280×860`): alto contraste en personajes y objetos interactivos, `0` errores JS/consola.
