@@ -1857,7 +1857,8 @@ async function init() {
         title.textContent = `${item.icon} ${item.title}`;
 
         const spec = document.createElement("small");
-        spec.style.color = "#7dd3fc";
+        spec.style.color = "var(--color-terracotta)";
+        spec.style.fontWeight = "800";
         spec.textContent = `Especialidad: ${item.spec}`;
 
         const desc = document.createElement("p");
@@ -1930,13 +1931,14 @@ async function init() {
     rTitle.textContent = `${rank.icon} Rango: ${rank.title}`;
     const rSub = document.createElement("div");
     rSub.style.fontSize = "0.8rem";
-    rSub.style.color = "#cbd5e1";
+    rSub.style.fontWeight = "800";
+    rSub.style.color = "var(--color-olive-light)";
     rSub.textContent = `Estrellas totales: ⭐ ${stars} / ${LEVELS.length * 3}`;
     left.append(rTitle, rSub);
 
     const right = document.createElement("div");
     right.style.fontWeight = "900";
-    right.style.color = "#86efac";
+    right.style.color = "var(--color-olive)";
     const unlockedCount = ACHIEVEMENTS.filter((a) => !!stats.unlocked[a.id]).length;
     right.textContent = `🏆 ${unlockedCount} / ${ACHIEVEMENTS.length} logros`;
     rankBox.append(left, right);

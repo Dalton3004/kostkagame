@@ -36,5 +36,5 @@
 
 ## Próxima tarea
 - **Dirección Artística (COZY · ARTISAN · HYBRID)**:
-  - **FASES 0–4 (Auditoría, Design System, Menú, Selección/Lobby y HUD/Cinemática/Minijuegos)**: Completadas (`css/style.css`, `js/story.js`: `.hud-bar`, `.hud-emote-bar`, `.skill-hud-btn` en terracota, `.hud-score`/`.hud-combo` en salvia/mostaza con texto carbón, `#hud-missions`, `#hud-active-event`, controles táctiles, `#minigame-overlay` y `#story-overlay`; QA Desktop `1280×860` y Móvil `844×390` con `0` errores).
-  - **Siguiente — FASE 5 (Pausa, resultados, logros, guía y ajustes)** (esperando aprobación): unificar `#modal-pause`, `#modal-result`, `#modal-stats`, `#modal-guide` y `#modal-settings` con la paleta Cozy Artisan Hybrid.
+  - **FASES 0–5 (Auditoría, Design System, Menú, Selección/Lobby, HUD/Cinemática/Minijuegos y Modales)**: Completadas (`css/style.css`, `js/main.js`: `#modal-pause`, `#modal-result`, `#modal-stats`, `#modal-guide`, `#modal-settings`, `.mg-close`, `.mg-title` y `#btn-test-sfx` unificados en la paleta oficial con alto contraste; QA visual aprobado con `0` errores JS).
+  - **Siguiente — FASE 6 (Escenarios y recursos gráficos)** (esperando aprobación): armonizar los tiles pre-renderizados en `preRenderMap` (`js/engine.js`) de las 6 iglesias hacia maderas cálidas (`#8C6656`), piedra/crema (`#D8CBB5`/`#EDE9DC`), vegetación (`#555943`/`#73795C`/`#A9B49A`), terracota (`#B87559`), luz solar cálida y detalles habitados sin sacrificar claridad de objetos interactivos.
