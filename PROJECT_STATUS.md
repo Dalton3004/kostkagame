@@ -36,5 +36,5 @@
 
 ## Próxima tarea
 - **Dirección Artística (COZY · ARTISAN · HYBRID)**:
-  - **FASES 0–3 (Auditoría, Design System, Menú Principal y Selección/Lobby)**: Completadas (`css/style.css`: paleta oficial en `#screen-menu` y `#screen-select`, 7 tarjetas de personajes con retratos pixel-art nítidos sobre crema/arena, panel de sala, chat rápido, bots y auras; QA Desktop `1280×860` y Móvil `844×390` con `0` errores).
-  - **Siguiente — FASE 4 (HUD y pantallas durante la partida)** (esperando aprobación): renovar `.hud-bar`, `.hud-emote-bar`, `#hud-missions`, `#hud-active-event`, `#hud-event-banner`, controles táctiles, `#minigame-overlay` y `#story-overlay` con la paleta Cozy Artisan Hybrid.
+  - **FASES 0–4 (Auditoría, Design System, Menú, Selección/Lobby y HUD/Cinemática/Minijuegos)**: Completadas (`css/style.css`, `js/story.js`: `.hud-bar`, `.hud-emote-bar`, `.skill-hud-btn` en terracota, `.hud-score`/`.hud-combo` en salvia/mostaza con texto carbón, `#hud-missions`, `#hud-active-event`, controles táctiles, `#minigame-overlay` y `#story-overlay`; QA Desktop `1280×860` y Móvil `844×390` con `0` errores).
+  - **Siguiente — FASE 5 (Pausa, resultados, logros, guía y ajustes)** (esperando aprobación): unificar `#modal-pause`, `#modal-result`, `#modal-stats`, `#modal-guide` y `#modal-settings` con la paleta Cozy Artisan Hybrid.

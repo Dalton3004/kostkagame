@@ -1,6 +1,10 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.2.0] — Dirección Artística: Cozy · Artisan · Hybrid (En curso)
+### Fase 4 — HUD y pantallas durante la partida
+- Renovados en `css/style.css` y `js/story.js`: `.hud-bar` en `--color-white-warm`, temporizador en `--color-charcoal`/`--color-wood`, `.hud-score`/`.hud-combo` en salvia y mostaza con tinta carbón de alto contraste, `.hud-emote-bar` y `.skill-hud-btn` (terracota/madera), `#hud-missions`, `#hud-active-event`, marco de madera en `#game-canvas`, controles táctiles (`.dpad`, `.action-btn`, `.skill-btn`, `.dash-btn`), `#minigame-overlay` y la cinemática de lore `#story-overlay` (`SPEAKER_META` armonizado).
+- Verificado en Desktop (`1280×860`) y Móvil Horizontal (`844×390`): `0` errores JS/consola y `0` overflow horizontal.
+
 ### Fase 3 — Selección de personajes y lobby
 - Renovado `#screen-select` en `css/style.css`: `.select-container` en `--color-white-warm`, tarjetas de los 7 personajes (`.char-card`) en crema/arena con selección en oliva (`--color-olive`), retratos pixel-art nítidos (`image-rendering: pixelated`) sobre fondo cálido, insignias de rol en `--color-terracotta`, panel de sala `#room-panel`, badges de red/RTT, chat rápido de lobby y selectores de Compas Bot y Auras cosméticas.
 - Verificado en Desktop (`1280×860`) y Móvil Horizontal (`844×390`): `0` errores JS/consola y `0` overflow horizontal.

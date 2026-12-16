@@ -4,13 +4,13 @@
 // ============================================================================
 
 export const SPEAKER_META = {
-  char_1: { name: "Cata", role: "Líder y Carpintería", color: "#facc15", pitch: 520 },
-  char_2: { name: "Feli", role: "Sonido y Electricidad", color: "#38bdf8", pitch: 380 },
-  char_3: { name: "Mati", role: "Pintura y Orden", color: "#4ade80", pitch: 410 },
-  char_4: { name: "Pili Villa", role: "Arte y Murales", color: "#f472b6", pitch: 580 },
-  char_5: { name: "Iri", role: "Limpieza y Brillo", color: "#a78bfa", pitch: 560 },
-  char_6: { name: "Gero Baroni", role: "Cebador Oficial", color: "#34d399", pitch: 350 },
-  char_7: { name: "Pato", role: "Fuerza y Bancos", color: "#fb923c", pitch: 330 },
+  char_1: { name: "Cata", role: "Líder y Carpintería", color: "#B87559", pitch: 520 },
+  char_2: { name: "Feli", role: "Sonido y Electricidad", color: "#555943", pitch: 380 },
+  char_3: { name: "Mati", role: "Pintura y Orden", color: "#73795C", pitch: 410 },
+  char_4: { name: "Pili Villa", role: "Arte y Murales", color: "#8C6656", pitch: 580 },
+  char_5: { name: "Iri", role: "Limpieza y Brillo", color: "#555943", pitch: 560 },
+  char_6: { name: "Gero Baroni", role: "Cebador Oficial", color: "#555943", pitch: 350 },
+  char_7: { name: "Pato", role: "Fuerza y Bancos", color: "#B87559", pitch: 330 },
 };
 
 export const CHURCH_STORIES = {
