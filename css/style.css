@@ -1565,15 +1565,16 @@ button:focus-visible,
 }
 
 .mg-substatus {
-  font-size: 0.85rem;
+  font-size: 0.86rem;
   font-weight: 900;
-  color: var(--accent-gold);
+  color: var(--color-terracotta);
 }
 
 .mg-action-pill {
-  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
-  color: #181204;
-  border: 2px solid #fef08a;
+  background: var(--color-mustard);
+  color: var(--color-charcoal);
+  border: 2px solid var(--color-wood);
+  box-shadow: 0 2px 0 var(--color-wood);
   border-radius: 999px;
   padding: 7px 16px;
   font-family: var(--font-ui);
@@ -1585,15 +1586,15 @@ button:focus-visible,
 .mg-progress-track {
   width: 100%;
   height: 12px;
-  background: var(--bg-dark);
-  border: 2px solid var(--border-pixel);
+  background: var(--color-cream);
+  border: 2px solid var(--color-sand);
   border-radius: 999px;
   overflow: hidden;
 }
 
 .mg-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #38bdf8, #22c55e);
+  background: linear-gradient(90deg, var(--color-olive), var(--color-sage));
   transition: width 0.08s linear;
 }
 
@@ -1614,8 +1615,8 @@ button:focus-visible,
   position: relative;
   width: 100%;
   height: 28px;
-  background: #1e1b2e;
-  border: 2px solid var(--border-pixel);
+  background: var(--color-charcoal);
+  border: 2px solid var(--color-wood);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -1756,11 +1757,11 @@ button:focus-visible,
   top: 0;
   bottom: 0;
   width: 0%;
-  background: linear-gradient(90deg, #38bdf8, #a855f7);
+  background: linear-gradient(90deg, var(--color-terracotta), var(--color-mustard));
 }
 
 .mg-paint-fill.mate {
-  background: linear-gradient(90deg, #22c55e, #86efac);
+  background: linear-gradient(90deg, var(--color-olive), var(--color-sage));
 }
 
 /* 6. Sonido (sintonía) */
@@ -1768,8 +1769,8 @@ button:focus-visible,
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(56, 189, 248, 0.35);
-  border-inline: 2px solid var(--accent-blue);
+  background: rgba(169, 180, 154, 0.35);
+  border-inline: 2px solid var(--color-sage);
 }
 
 .mg-tune-track.locked {
@@ -2019,18 +2020,19 @@ button:focus-visible,
 .task-chip {
   font-size: 0.68rem;
   font-weight: 900;
-  background: rgba(15, 12, 26, 0.7);
-  border: 1px solid var(--border-pixel);
-  color: #f8fafc;
+  background: var(--color-cream);
+  border: 1.5px solid var(--color-sand);
+  color: var(--color-charcoal);
   border-radius: 999px;
   padding: 1px 7px;
   font-variant-numeric: tabular-nums;
 }
 
 .task-chip.done {
-  opacity: 0.45;
-  border-color: rgba(34, 197, 94, 0.55);
-  color: #86efac;
+  opacity: 0.55;
+  background: rgba(169, 180, 154, 0.3);
+  border-color: var(--color-olive);
+  color: var(--color-olive);
   text-decoration: line-through;
 }
 

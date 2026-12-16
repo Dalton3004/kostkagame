@@ -1,6 +1,11 @@
 # CHANGELOG — Brigada de Servicio
 
-## [3.2.0] — Dirección Artística: Cozy · Artisan · Hybrid (En curso)
+## [3.2.0] — Dirección Artística: Cozy · Artisan · Hybrid (Completa, Fases 0–8)
+### Fase 8 — Revisión integral y consistencia
+- Barrido final en `css/style.css`: eliminados los últimos colores violeta/neón residuales en pistas de minijuegos (`.mg-hammer-track`, `.mg-paint-bar`, `.mg-paint-fill`, `.mg-action-pill`, `.mg-progress-fill`) y chips `.task-chip` del HUD.
+- QA integral en navegador **Desktop (`1280×860`)** y **Móvil Horizontal (`844×390`)** recorriendo Menú → Selección → Cinemática de lore → Partida → Poder `[Q]` → Pausa: `0` violetas residuales, `0` overflow horizontal y `0` errores JS/página.
+- Actualizado `package.json` a `v3.2.0` (`0` dependencias externas, `npm test` `10/10`).
+
 ### Fase 7 — Animaciones y sonido
 - **Música cálida de menú (`SoundFX.startMenuMusic`)** en `js/engine.js` y `js/main.js`: arpegio acústico suave (`C → Am → F → G`) con bajo cálido que suena en menú/lobby y transiciona limpiamente a la música de partida (sin librerías externas).
 - **Audio de partida y herramientas**: línea de bajo cálida en `startMusic()`, timbre de madera/marimba en `playSelect()` (reemplazando onda cuadrada) y armónico final en `playComplete()`.
