@@ -35,4 +35,6 @@
 - `js/engine.js` (~3.1k L) y `js/main.js` (~2.0k L) siguen siendo extensos; mantener toda futura funcionalidad en módulos dedicados.
 
 ## Próxima tarea
-- **Versión `3.1.0` completada y lista para jugar**. A disposición para nuevas ideas (más iglesias, más personajes, modos extra o torneos).
+- **Dirección Artística (COZY · ARTISAN · HYBRID)**:
+  - **FASE 0 (Auditoría)** y **FASE 1 (Sistema de diseño y variables CSS)**: Completadas (`css/style.css`: 10 tokens oficiales `--color-olive`..`--color-wood`, alias semánticos, fondo artesanal crema/arena, tipografía `Nunito` y botones/toast base).
+  - **Siguiente — FASE 2 (Menú principal)** (esperando aprobación): renovar `#screen-menu`, tarjeta principal, selector de iglesias, `#daily-challenge-card`, salas abiertas y botones de acción.

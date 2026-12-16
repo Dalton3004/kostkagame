@@ -1,5 +1,11 @@
 # CHANGELOG — Brigada de Servicio
 
+## [3.2.0] — Dirección Artística: Cozy · Artisan · Hybrid (En curso)
+### Fase 1 — Sistema de diseño y variables CSS
+- Centralizada la paleta oficial de 10 variables (`--color-olive` a `--color-wood`) y tokens semánticos (`--surface-*`, `--ink-*`, `--border-*`, `--shadow-*`, `--radius-*`) en `css/style.css`.
+- Fondo base migrado a lienzo cálido artesanal (`--color-cream` con trama punteada discreta en `--color-wood`), tinta `--color-charcoal` y tipografía principal `Nunito`.
+- Renovados los primitivos globales `.btn-primary`, `.btn-ghost`, `.btn-mini`, `.rank-chip`, `.toast` y `#cors-warning` sin dependencias nuevas (`0`).
+
 ## [3.1.1] — Cinemáticas de Introducción y Lore por Iglesia
 - Nuevo módulo `js/story.js` (`CHURCH_STORIES`, `SPEAKER_META`, `StoryPlayer`) con diálogos animados de los 7 personajes contando el lore y explicando las tareas de cada una de las 6 iglesias (`Parroquia San José`, `Nuestra Señora de los Milagros`, `Convento San Francisco`, `La Catedral`, `Basílica de Guadalupe`, `Basílica de Luján`).
 - Overlay `#story-overlay` (`index.html`, `css/style.css`, `js/main.js`) con retrato pixel-art animado (`imageSmoothingEnabled = false`), rebote parlante, tipeo progresivo con tonos de voz procedurales por personaje, avance con clic/`ESPACIO` y botón `Saltar ⏭️` sin descontar tiempo del reloj.
