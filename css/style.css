@@ -2869,6 +2869,71 @@ button:focus-visible,
   background: rgba(250, 204, 21, 0.5);
 }
 
+/* ==================== FASE 7: PULIDO UI, TRANSICIONES Y AUDIO ==================== */
+@keyframes screenFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.screen.active {
+  animation: screenFadeIn 180ms ease-out;
+}
+
+@keyframes hudPop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.16);
+    color: #fef08a;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.hud-pop {
+  animation: hudPop 260ms ease-out;
+}
+
+.setting-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.btn-test-sfx {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  background: rgba(250, 204, 21, 0.16);
+  color: #fef08a;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.btn-test-sfx:hover {
+  background: rgba(250, 204, 21, 0.28);
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen.active,
+  .hud-pop {
+    animation: none;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .dash-btn {
     width: 58px;

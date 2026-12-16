@@ -1,6 +1,12 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.1.0] — En desarrollo (Roadmap Profesional)
+### Fase 7 — Interfaz y Sonido
+- **Feedback sonoro diferenciado (`SoundFX` en `js/engine.js`)**: nuevos efectos procedurales `playCrit()` (crítico dorado), `playRelay(chain)` (armonía ascendente en Cadena de Brigada), `playMissionDone()` (fanfarria de misión secundaria) y `playEventAlert(kind)` (sonidos dedicados para `lluvia`, `fieles` y `hora_pico`).
+- **Prueba de audio en Ajustes** (`index.html`, `js/main.js`, `css/style.css`): botón `#btn-test-sfx` (`🔔 Probar`) junto al control de volumen SFX para escuchar cambios al instante.
+- **Pulido visual de UI/HUD**: transición suave `screenFadeIn` al cambiar de pantalla y pulso `.hud-pop` en `#hud-score` al sumar puntos (respetando `prefers-reduced-motion`).
+- Sin nuevas dependencias externas (`0`).
+
 ### Fase 6 — Personalidad y Animaciones
 - Nuevo módulo `js/personality.js` (`CHARACTER_BARKS`, `pickBark`, `ConfettiSystem`) con frases propias para los 7 personajes (`Cata`, `Feli`, `Mati`, `Pili Villa`, `Iri`, `Gero Baroni`, `Pato`) en especialidad, habilidad `[Q]` y victoria.
 - **Barks en partida** (`js/entities.js`, `js/engine.js`): `Player.triggerBark()` muestra globos de diálogo al reparar tareas de su especialidad sin pisar emotes manuales recientes, y al activar `[Q]`.

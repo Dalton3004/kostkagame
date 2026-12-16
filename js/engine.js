@@ -291,6 +291,40 @@ export class SoundFX {
     this.tone(293.66, 0.4, "sawtooth", 0.09, 0.36);
   }
 
+  playCrit() {
+    this.tone(880, 0.08, "triangle", 0.11, 0);
+    this.tone(1174.66, 0.1, "triangle", 0.11, 0.06);
+    this.tone(1567.98, 0.18, "sine", 0.12, 0.12);
+  }
+
+  playRelay(chain = 1) {
+    const base = 523.25 + Math.min(4, Math.max(1, chain)) * 65;
+    this.tone(base, 0.09, "triangle", 0.1, 0);
+    this.tone(base * 1.25, 0.14, "sine", 0.11, 0.07);
+  }
+
+  playMissionDone() {
+    const notes = [587.33, 739.99, 880, 1174.66];
+    notes.forEach((f, i) => this.tone(f, 0.14, "triangle", 0.11, i * 0.07));
+  }
+
+  playEventAlert(kind = "") {
+    if (kind === "lluvia") {
+      this.tone(145, 0.28, "sine", 0.1, 0);
+      this.tone(660, 0.07, "sine", 0.07, 0.14);
+      this.tone(520, 0.09, "sine", 0.07, 0.22);
+    } else if (kind === "fieles") {
+      this.tone(523.25, 0.15, "triangle", 0.1, 0);
+      this.tone(659.25, 0.22, "triangle", 0.11, 0.14);
+    } else if (kind === "hora_pico") {
+      this.playBell();
+      this.tone(783.99, 0.16, "triangle", 0.1, 0.12);
+      this.tone(1046.5, 0.22, "triangle", 0.1, 0.22);
+    } else {
+      this.playChaos();
+    }
+  }
+
   startMusic() {
     this.stopMusic();
     const melody = [
@@ -1489,6 +1523,7 @@ export class GameEngine {
     }
     const completedNow = this.missions.record(type, value);
     if (completedNow.length) {
+      this.soundFX.playMissionDone();
       this.celebrateMissions(completedNow);
     } else if (this.isHost) {
       this.stateDirty = true;
@@ -1499,7 +1534,7 @@ export class GameEngine {
     if (!this.running || !this.localPlayer) return;
     const obj = idx != null ? this.objects[idx] : null;
     this.score += 100;
-    this.soundFX.playPowerup();
+    this.soundFX.playCrit();
     this.flashAlpha = 0.16;
     const tx = obj ? obj.centerX : this.localPlayer.x + 32;
     const ty = obj ? obj.y - 8 : this.localPlayer.y - 10;
@@ -1740,12 +1775,11 @@ export class GameEngine {
     if (!ev || !ev.meta) return;
     this.ui.showEventBanner(ev.meta.banner);
     this.bannerTimer = 4.5;
+    this.soundFX.playEventAlert(ev.id);
     if (ev.id === "hora_pico") {
-      this.soundFX.playBell();
       this.flashAlpha = 0.22;
       this.shake(5, 0.25);
     } else {
-      this.soundFX.playChaos();
       this.shake(5, 0.25);
     }
 
@@ -1833,6 +1867,7 @@ export class GameEngine {
     if (this.combo >= 2) this.soundFX.playCombo(this.combo);
     this.context.spawnFX("star", obj.centerX, obj.y + 24);
     if (relayBonus > 0) {
+      this.soundFX.playRelay(this.relayChain);
       this.context.addFloatingText(
         `🤝 ¡Relevo x${this.relayChain + 1}! +${relayBonus}`,
         obj.centerX,

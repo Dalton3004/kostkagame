@@ -942,8 +942,14 @@ async function init() {
       }
       const sc = Math.max(0, Math.round(score || 0));
       if (scoreEl && sc !== hudCache.score) {
+        const grew = sc > (hudCache.score || 0);
         hudCache.score = sc;
         scoreEl.textContent = `${sc} pts`;
+        if (grew) {
+          scoreEl.classList.remove("hud-pop");
+          void scoreEl.offsetWidth;
+          scoreEl.classList.add("hud-pop");
+        }
       }
       const cb = Math.max(1, Number(combo) || 1);
       if (comboEl && cb !== hudCache.combo) {
@@ -1723,6 +1729,15 @@ async function init() {
     settings = saveSettings({ sfxVolume: v });
     soundFX.setVolumes(settings);
   });
+  const testSfxBtn = document.getElementById("btn-test-sfx");
+  if (testSfxBtn) {
+    testSfxBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      soundFX.ensureContext();
+      soundFX.playCrit();
+    });
+  }
   setDiffEl.addEventListener("change", () => {
     settings = saveSettings({ difficulty: setDiffEl.value });
   });
