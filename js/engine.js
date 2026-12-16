@@ -1,5 +1,6 @@
 import { TILE_CODES, SOLID_TILES, DIFFICULTIES, getStarRating, getTimeLimit } from "./levels.js";
 import { ChurchObject, ParticleFX, FloatingText, PowerUp, Player, PLAYER_COLORS, OBJECT_LABELS, SKILL_META } from "./entities.js";
+import { MissionTracker } from "./missions.js";
 
 const PREFERS_REDUCED_MOTION =
   typeof window !== "undefined" &&
@@ -667,6 +668,7 @@ export class GameEngine {
     this.lastSentBusy = false;
     this.lastSentAnim = "";
     this.lastSentDash = false;
+    this.missions = null;
 
     // Game feel
     this.shakeTime = 0;
@@ -713,6 +715,7 @@ export class GameEngine {
     this.isHost = !session || session.isHost;
     this.difficulty = DIFFICULTIES[difficulty] ? difficulty : "normal";
     this.paused = false;
+    this.missions = new MissionTracker(level.id);
 
     this.phases =
       Array.isArray(level.phases) && level.phases.length > 0
@@ -1178,6 +1181,7 @@ export class GameEngine {
     }
     this.soundFX.playMate();
     this.flashAlpha = 0.08;
+    this.recordMissionEvent("mate", 1);
   }
 
   applyTacticalEmote(code, sender) {
@@ -1432,6 +1436,37 @@ export class GameEngine {
     });
   }
 
+  celebrateMissions(doneList) {
+    if (!Array.isArray(doneList) || !doneList.length) return;
+    const anchor = this.localPlayer || this.players[0];
+    const ax = anchor ? anchor.x + 32 : 576;
+    const ay = anchor ? anchor.y - 18 : 220;
+    for (const m of doneList) {
+      if (this.isHost) this.score += m.reward || 200;
+      this.context.spawnFX("star", ax, ay + 24);
+      this.context.addFloatingText(`🏆 ¡Misión: ${m.label}! +${m.reward}`, ax, ay, "#fde047");
+    }
+    this.soundFX.playPowerup();
+    this.flashAlpha = 0.14;
+    this.stateDirty = true;
+  }
+
+  recordMissionEvent(type, value = 1) {
+    if (!this.running || !this.missions) return;
+    if (!this.isHost && this.session && this.session.online) {
+      if (type === "crit" || type === "mate") {
+        this.session.sendGame({ k: "mev", t: type, v: value }, "host");
+      }
+      return;
+    }
+    const completedNow = this.missions.record(type, value);
+    if (completedNow.length) {
+      this.celebrateMissions(completedNow);
+    } else if (this.isHost) {
+      this.stateDirty = true;
+    }
+  }
+
   onMinigameCrit(idx) {
     if (!this.running || !this.localPlayer) return;
     const obj = idx != null ? this.objects[idx] : null;
@@ -1442,6 +1477,7 @@ export class GameEngine {
     const ty = obj ? obj.y - 8 : this.localPlayer.y - 10;
     this.context.spawnFX("star", tx, ty + 20);
     this.context.addFloatingText("⚡ ¡PERFECTO! +100 pts", tx, ty, "#38bdf8");
+    this.recordMissionEvent("crit", 1);
     this.updateHUD();
   }
 
@@ -1476,6 +1512,7 @@ export class GameEngine {
 
   hostApplySkill(player) {
     if (!this.running || !player) return;
+    this.recordMissionEvent("skill", 1);
     const lc = player.getCenter();
     const findClosestBroken = (pred, maxRange = Infinity) => {
       let bestIdx = -1;
@@ -1519,6 +1556,7 @@ export class GameEngine {
       this.soundFX.playMate();
       this.context.spawnFX("star", lc.x, player.y + 20);
       this.context.addFloatingText("🧉 ¡Ronda Dorada! +150", lc.x, player.y - 10, "#4ade80");
+      this.recordMissionEvent("mate", 1);
       const nearTask = findClosestBroken(
         (o) => o.type !== "mesa_mate" && o.state === "broken" && (!o.claimedBy || o.claimedBy === player.id),
         200
@@ -1592,6 +1630,7 @@ export class GameEngine {
       }
       this.soundFX.playMate();
       this.flashAlpha = 0.08;
+      this.recordMissionEvent("mate", 1);
       if (this.ui.onTaskDone) this.ui.onTaskDone({ type: "mesa_mate", isSpec: false, restoredLight: false });
       return;
     }
@@ -1638,6 +1677,9 @@ export class GameEngine {
       obj.repairProgress = 0;
       const who = this.playersById.get(byId) || null;
       this.playFixEffects(obj, isSpec, who);
+      this.recordMissionEvent("fix", 1);
+      if (isSpec) this.recordMissionEvent("spec_fix", 1);
+      this.recordMissionEvent("combo", this.combo);
       if (this.session && this.session.online) {
         this.session.sendGame({ k: "fixed", i: idx, by: byId, s: isSpec ? 1 : 0 }, "all");
       }
@@ -1948,6 +1990,13 @@ export class GameEngine {
         if (!this.isHost) this.advancePhase(d.idx, true, d.tr, d.sc, d.cp);
         break;
       }
+      case "mev": {
+        if (!this.isHost) return;
+        if (d.t === "crit" || d.t === "mate") {
+          this.recordMissionEvent(d.t, Number(d.v) || 1);
+        }
+        break;
+      }
       case "end": {
         if (!this.isHost) this.finishLevel(!!d.won, d.tr, d.sc, d.mc);
         break;
@@ -1977,6 +2026,7 @@ export class GameEngine {
         bp: this.players.filter((p) => p.isBot).map((p) => [p.id, p.netState()]),
         ph: this.phaseIdx,
         cp: this.completedPriorTasks,
+        ms: this.missions ? this.missions.serialize() : [],
         e: [...this.triggeredEvents],
         b: this.isBlackout ? 1 : 0,
       },
@@ -1995,6 +2045,10 @@ export class GameEngine {
     if (Number.isFinite(st.cb)) {
       this.combo = st.cb;
       this.maxCombo = Math.max(this.maxCombo, this.combo);
+    }
+    if (Array.isArray(st.ms) && this.missions) {
+      const doneNow = this.missions.applyRemote(st.ms);
+      if (doneNow.length) this.celebrateMissions(doneNow);
     }
     const now = performance.now();
     const tileSize = this.config.tileSize;
@@ -2387,6 +2441,7 @@ export class GameEngine {
       combo: this.combo,
       comboRatio: this.comboTimer / this.COMBO_WINDOW,
       taskBreakdown: [...byType.values()],
+      missions: this.missions ? this.missions.getList() : [],
     });
   }
 
@@ -2417,6 +2472,7 @@ export class GameEngine {
     }
     const finalScore = hostScore != null ? hostScore : this.score;
     const finalMaxCombo = hostMaxCombo != null ? hostMaxCombo : this.maxCombo;
+    const missionsSummary = this.missions ? this.missions.getList() : [];
 
     const rosterStats = this.players.map((p) => ({
       id: p.id,
@@ -2445,6 +2501,7 @@ export class GameEngine {
         score: finalScore,
         maxCombo: finalMaxCombo,
         rosterStats,
+        missions: missionsSummary,
       });
     } else {
       this.soundFX.playBell();
@@ -2457,6 +2514,7 @@ export class GameEngine {
         score: finalScore,
         maxCombo: finalMaxCombo,
         rosterStats,
+        missions: missionsSummary,
       });
     }
   }

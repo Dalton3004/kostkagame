@@ -741,6 +741,8 @@ async function init() {
   const modalMenuBtn = document.getElementById("btn-modal-menu");
   const resultWaitEl = document.getElementById("result-wait");
   const resultMvpEl = document.getElementById("result-mvp");
+  const resultMissionsEl = document.getElementById("result-missions");
+  const hudMissionsEl = document.getElementById("hud-missions");
 
   const hudCache = {
     time: "",
@@ -758,6 +760,7 @@ async function init() {
     chipsKey: "",
     phaseKey: "",
     squadKey: "",
+    missionsKey: "",
   };
 
   const uiBridge = {
@@ -805,6 +808,7 @@ async function init() {
       score = 0,
       combo = 1,
       taskBreakdown,
+      missions = [],
     }) {
       const lvl = LEVELS[currentLevelIdx];
       const pKey = `${lvl ? lvl.id : 1}|${phaseIdx}|${phaseTotal}|${phaseName}`;
@@ -938,6 +942,26 @@ async function init() {
           });
         }
       }
+      if (hudMissionsEl && Array.isArray(missions)) {
+        const mKey = missions.map((m) => `${m.id}:${m.progress}/${m.target}:${m.done ? 1 : 0}`).join("|");
+        if (mKey !== hudCache.missionsKey) {
+          hudCache.missionsKey = mKey;
+          hudMissionsEl.innerHTML = "";
+          missions.forEach((m) => {
+            const chip = document.createElement("div");
+            chip.className = "mission-chip" + (m.done ? " done" : "");
+            chip.title = `${m.desc} (+${m.reward} pts)`;
+            const ic = document.createElement("span");
+            ic.textContent = m.done ? "✅" : m.icon;
+            const lbl = document.createElement("span");
+            lbl.textContent = m.label;
+            const prog = document.createElement("b");
+            prog.textContent = m.done ? `+${m.reward}` : `${m.progress}/${m.target}`;
+            chip.append(ic, lbl, prog);
+            hudMissionsEl.appendChild(chip);
+          });
+        }
+      }
     },
     pulseProgress() {
       [progressEl, progressBarEl].forEach((el) => {
@@ -960,7 +984,7 @@ async function init() {
     hideEventBanner() {
       eventBannerEl.classList.add("hidden");
     },
-    showResultModal({ won, stars, timeRemaining, timeUsed, score = 0, maxCombo = 1, rosterStats }) {
+    showResultModal({ won, stars, timeRemaining, timeUsed, score = 0, maxCombo = 1, rosterStats, missions = [] }) {
       const badge = document.getElementById("result-badge");
       const title = document.getElementById("result-title");
       const starsEl = document.getElementById("result-stars");
@@ -1027,6 +1051,31 @@ async function init() {
           recordEl.classList.remove("hidden", "new");
         } else {
           recordEl.classList.add("hidden");
+        }
+      }
+
+      // Resumen de misiones secundarias
+      if (resultMissionsEl) {
+        if (Array.isArray(missions) && missions.length > 0) {
+          resultMissionsEl.innerHTML = "";
+          const mh = document.createElement("div");
+          mh.className = "result-missions-head";
+          const doneCount = missions.filter((m) => m.done).length;
+          mh.textContent = `MISIONES SECUNDARIAS (${doneCount}/${missions.length})`;
+          resultMissionsEl.appendChild(mh);
+          missions.forEach((m) => {
+            const row = document.createElement("div");
+            row.className = "result-mission-row" + (m.done ? " done" : "");
+            const left = document.createElement("span");
+            left.textContent = `${m.done ? "✅" : m.icon} ${m.desc}`;
+            const right = document.createElement("span");
+            right.textContent = m.done ? `+${m.reward} pts` : `${m.progress}/${m.target}`;
+            row.append(left, right);
+            resultMissionsEl.appendChild(row);
+          });
+          resultMissionsEl.classList.remove("hidden");
+        } else {
+          resultMissionsEl.classList.add("hidden");
         }
       }
 
