@@ -68,6 +68,13 @@ CUSTOM_CHARS = [
         "role": "Mate y Ánimo",
         "specialty": "mesa_mate",
     },
+    {
+        "id": "char_7",
+        "file": "char_7.jpeg",
+        "name": "Pato",
+        "role": "Carpintería y Obra",
+        "specialty": "banco",
+    },
 ]
 
 

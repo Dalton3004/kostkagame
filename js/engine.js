@@ -1347,7 +1347,7 @@ export class GameEngine {
       if (!entry || !entry.id || this.playersById.has(entry.id)) continue;
       const botToReplace =
         this.players.find((pl) => pl.isBot && pl.charId === entry.charId) ||
-        (this.players.length >= 6 ? this.players.find((pl) => pl.isBot) : null);
+        (this.players.length >= 7 ? this.players.find((pl) => pl.isBot) : null);
       if (botToReplace) this.removePlayer(botToReplace.id);
 
       const idx = this.players.length;

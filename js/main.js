@@ -526,7 +526,7 @@ async function init() {
 
     gridEl.innerHTML = "";
     previewCanvases.length = 0;
-    gridEl.dataset.count = String(Math.min(charIds.length, 6));
+    gridEl.dataset.count = String(Math.min(charIds.length, 8));
 
     charIds.forEach((cid) => {
       const cSpec = config.characters[cid];
@@ -1135,7 +1135,7 @@ async function init() {
     const requestedBots = session.online
       ? Number(room?.botCount ?? session?.room?.botCount ?? 0)
       : Number(soloBotSelectEl?.value ?? session?.room?.botCount ?? 1);
-    const botCount = Math.max(0, Math.min(5, requestedBots || 0));
+    const botCount = Math.max(0, Math.min(6, requestedBots || 0));
     if (botCount > 0) {
       const used = new Set(roster.map((r) => r.charId));
       const avail = charIds.filter((cid) => !used.has(cid));

@@ -714,6 +714,8 @@ button:focus-visible,
 .character-grid[data-count="4"] { --cols: 4; --preview: 96px; }
 .character-grid[data-count="5"],
 .character-grid[data-count="6"] { --cols: 3; --preview: 88px; }
+.character-grid[data-count="7"],
+.character-grid[data-count="8"] { --cols: 4; --preview: 80px; }
 
 .char-card {
   flex: 0 1 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));

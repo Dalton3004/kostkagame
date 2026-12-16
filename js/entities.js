@@ -7,6 +7,7 @@ export const PLAYER_COLORS = [
   "#86efac",
   "#fdba74",
   "#c4b5fd",
+  "#5eead4",
 ];
 
 // name: etiqueta corta | verb: acción mostrada en el tooltip

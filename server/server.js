@@ -21,7 +21,7 @@ const HOST = process.env.HOST || "0.0.0.0";
 const ROOT = path.resolve(__dirname, "..");
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const MAX_PAYLOAD = 64 * 1024;
-const MAX_PLAYERS = 6;
+const MAX_PLAYERS = 7;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const RATE_LIMIT_PER_SEC = 120;
 const HEARTBEAT_MS = 25000;
@@ -392,7 +392,7 @@ function cleanDifficulty(d) {
 
 function cleanBotCount(n) {
   const v = Math.floor(Number(n));
-  return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 0;
+  return Number.isFinite(v) ? Math.max(0, Math.min(6, v)) : 0;
 }
 
 function listOpenRooms() {
@@ -531,7 +531,7 @@ class Client {
         let autoCharId = null;
         if (isPlaying) {
           const usedChars = new Set(r.members.map((o) => o.charId).filter(Boolean));
-          const pool = ["char_1", "char_2", "char_3", "char_4", "char_5", "char_6"];
+          const pool = ["char_1", "char_2", "char_3", "char_4", "char_5", "char_6", "char_7"];
           autoCharId = pool.find((cid) => !usedChars.has(cid)) || "char_1";
         }
         this.charId = autoCharId;
