@@ -36,5 +36,5 @@
 
 ## Próxima tarea
 - **Dirección Artística (COZY · ARTISAN · HYBRID)**:
-  - **FASE 0 (Auditoría)**, **FASE 1 (Sistema de diseño y variables CSS)** y **FASE 2 (Menú principal)**: Completadas (`css/style.css`: paleta oficial en `#screen-menu`, `.menu-card`, `.level-card`, `#daily-challenge-card`, `.open-rooms-box` y botones de acción; QA Desktop `1280×860` y Móvil `844×390` sin violetas ni overflow).
-  - **Siguiente — FASE 3 (Selección de personajes y lobby)** (esperando aprobación): renovar `#screen-select`, tarjetas de los 7 personajes con retratos pixel-art nítidos sobre crema/madera, `#room-panel`, chat rápido de lobby y selectores de bots/auras.
+  - **FASES 0–3 (Auditoría, Design System, Menú Principal y Selección/Lobby)**: Completadas (`css/style.css`: paleta oficial en `#screen-menu` y `#screen-select`, 7 tarjetas de personajes con retratos pixel-art nítidos sobre crema/arena, panel de sala, chat rápido, bots y auras; QA Desktop `1280×860` y Móvil `844×390` con `0` errores).
+  - **Siguiente — FASE 4 (HUD y pantallas durante la partida)** (esperando aprobación): renovar `.hud-bar`, `.hud-emote-bar`, `#hud-missions`, `#hud-active-event`, `#hud-event-banner`, controles táctiles, `#minigame-overlay` y `#story-overlay` con la paleta Cozy Artisan Hybrid.

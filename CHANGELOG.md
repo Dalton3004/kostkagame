@@ -1,6 +1,10 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.2.0] — Dirección Artística: Cozy · Artisan · Hybrid (En curso)
+### Fase 3 — Selección de personajes y lobby
+- Renovado `#screen-select` en `css/style.css`: `.select-container` en `--color-white-warm`, tarjetas de los 7 personajes (`.char-card`) en crema/arena con selección en oliva (`--color-olive`), retratos pixel-art nítidos (`image-rendering: pixelated`) sobre fondo cálido, insignias de rol en `--color-terracotta`, panel de sala `#room-panel`, badges de red/RTT, chat rápido de lobby y selectores de Compas Bot y Auras cosméticas.
+- Verificado en Desktop (`1280×860`) y Móvil Horizontal (`844×390`): `0` errores JS/consola y `0` overflow horizontal.
+
 ### Fase 2 — Menú principal
 - Renovado integralmente `#screen-menu` en `css/style.css`: `.menu-card` en `--color-white-warm` con borde `--color-sand`, título en `--color-charcoal` + `--color-terracotta`, `.level-card` artesanales con sello pixel-art `--color-wood`/`--color-terracotta`, `#daily-challenge-card` en crema/mostaza (y salvia al completarlo), `.open-rooms-box` y botones `.btn-quick` (terracota) / `.btn-solo` (oliva).
 - Verificado visualmente en Desktop (`1280×860`) y Móvil Horizontal (`844×390`): `0` errores JS, `0` restos violetas y `0` overflow horizontal.
