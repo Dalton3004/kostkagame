@@ -313,7 +313,7 @@ export class SoundFX {
       this.tone(145, 0.28, "sine", 0.1, 0);
       this.tone(660, 0.07, "sine", 0.07, 0.14);
       this.tone(520, 0.09, "sine", 0.07, 0.22);
-    } else if (kind === "fieles") {
+    } else if (kind === "visita_parroco" || kind === "fieles") {
       this.tone(523.25, 0.15, "triangle", 0.1, 0);
       this.tone(659.25, 0.22, "triangle", 0.11, 0.14);
     } else if (kind === "hora_pico") {

@@ -1,8 +1,9 @@
 # PROJECT_STATUS — Brigada de Servicio
 
 ## Estado actual
-- **Versión base**: `3.0.0` (HTML5 Canvas + Vanilla JS ES6 + CSS3 + Node.js WS + Cloud MQTT/WSS, 0 dependencias externas).
+- **Versión**: `3.1.0` — **Roadmap Profesional Completo (Fases 0–9)** (HTML5 Canvas + Vanilla JS ES6 + CSS3 + Node.js WS + Cloud MQTT/WSS, `0` dependencias externas).
 - **Ramas activas**: `etapa-2-pulido` / `main` (GitHub Pages: https://dalton3004.github.io/kostkagame/).
+- **Pruebas**: `npm test` (`tests/run_all.mjs`, 9/9 pruebas integrales aprobadas).
 
 ## Fases completadas
 - **FASE 0 — Auditoría y Roadmap**: Completada.
@@ -14,6 +15,7 @@
 - **FASE 6 — Personalidad y Animaciones**: Completada (`js/personality.js` con frases características para los 7 personajes al reparar especialidad / activar `[Q]` / ganar, `ConfettiSystem` en Canvas 2D y saltitos de festejo grupal al vencer).
 - **FASE 7 — Interfaz y Sonido**: Completada (`SoundFX`: `playCrit`, `playRelay` con tono ascendente, `playMissionDone`, `playEventAlert` por tipo de evento; botón `#btn-test-sfx` en Ajustes, pulso `.hud-pop` en puntaje y fade-in `.screen.active` con soporte `prefers-reduced-motion`).
 - **FASE 8 — Optimización y Balance**: Completada (cacheo de gradientes radiales de altar, faroles y viñeta con `0` asignaciones por frame en régimen estable; topes FIFO `MAX_PARTICLES=64`, `MAX_FLOATING_TEXTS=24`, `MAX_PINGS=12`; curva de tiempos auditada en las 6 iglesias: `22.5s → 14.2s` por tarea).
+- **FASE 9 — Pruebas Integrales**: Completada (`tests/run_all.mjs` + `npm test`, corrección de alerta sonora `visita_parroco`, QA integral Desktop `1280×860` y Móvil Horizontal `844×390` con `0` errores y `0` overflow).
 
 ## Funcionalidades implementadas
 - **Motor Canvas 2D** (`js/engine.js`): mapas `18×12` (`1152×768`), 6 iglesias multifase (exterior + interior), apagón con canvas auxiliar, gradientes cacheados (`0` asignaciones/frame), topes FIFO de FX, `screenShake`, partículas, pings tácticos y `SoundFX` procedural con feedback diferenciado (`playCrit`, `playRelay`, `playMissionDone`, `playEventAlert`).
@@ -28,8 +30,7 @@
 - **Progresión base** (`js/levels.js`): récords por iglesia, estrellas, logros y rangos en `localStorage`.
 
 ## Problemas conocidos / Deuda técnica
-- `js/engine.js` (~3.1k L) y `js/main.js` (~2.0k L) siguen siendo extensos; mantener lógica nueva en módulos dedicados.
-- Las suites de prueba actuales viven fuera del repo (se consolidarán en `tests/` + `npm test` en Fase 9).
+- `js/engine.js` (~3.1k L) y `js/main.js` (~2.0k L) siguen siendo extensos; mantener toda futura funcionalidad en módulos dedicados.
 
 ## Próxima tarea
-- **FASE 9 — Pruebas Integrales** (esperando aprobación): consolidar la batería de tests en `tests/` dentro del repositorio con script `npm test`, validación integral Desktop (`1280×860`) + Móvil Horizontal (`844×390`) y cierre de la versión `3.1.0`.
+- **Versión `3.1.0` completada y lista para jugar**. A disposición para nuevas ideas (más iglesias, más personajes, modos extra o torneos).

@@ -1,6 +1,12 @@
 # CHANGELOG — Brigada de Servicio
 
-## [3.1.0] — En desarrollo (Roadmap Profesional)
+## [3.1.0] — Evolución Profesional Completa (Fases 0–9)
+### Fase 9 — Pruebas Integrales y Cierre `3.1.0`
+- Nueva suite portable sin dependencias `tests/run_all.mjs` ejecutada mediante `npm test` (`package.json` actualizado a `3.1.0`), cubriendo sintaxis, manifiesto de 7 personajes, balance de 6 iglesias, misiones, eventos, minijuegos, progresión/auras/desafío diario, personalidad/confeti, audio procedural y optimizaciones de motor.
+- **Corrección detectada por pruebas integrales**: `SoundFX.playEventAlert()` en `js/engine.js` ahora reconoce `visita_parroco` (además de `fieles`) para la alerta sonora del evento *Primeros Fieles*.
+- Validación integral en navegador **Desktop (`1280×860`)** y **Móvil Horizontal (`844×390`)** con `0` errores de consola/página y `0` overflow horizontal.
+- Sin dependencias externas (`0`).
+
 ### Fase 8 — Optimización y Balance
 - **Cacheo de gradientes radiales (`js/engine.js`)**: altar (`_glowGrad`), faroles coloniales (`_glowGrad`) y viñeta de pantalla (`_vignetteGrad`) ahora se cachean y modulan por `globalAlpha`, eliminando 100% de las asignaciones de `createRadialGradient()` por frame en régimen estable.
 - **Topes FIFO de efectos**: límites seguros `MAX_PARTICLES = 64`, `MAX_FLOATING_TEXTS = 24` y `MAX_PINGS = 12` (`addPing`) para mantener 60 FPS estables en celulares incluso con 7 jugadores y eventos activos.
