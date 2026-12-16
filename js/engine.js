@@ -646,6 +646,10 @@ export class GameEngine {
     this.maxCombo = 1;
     this.comboTimer = 0;
     this.COMBO_WINDOW = 13;
+    this.lastFixById = null;
+    this.relayTimer = 0;
+    this.relayChain = 0;
+    this.RELAY_WINDOW = 4.5;
     this.nextUrgentTimer = 16;
     this.pings = [];
     this.botMateCooldown = 0;
@@ -750,6 +754,9 @@ export class GameEngine {
     this.combo = 1;
     this.maxCombo = 1;
     this.comboTimer = 0;
+    this.lastFixById = null;
+    this.relayTimer = 0;
+    this.relayChain = 0;
     this.shakeTime = 0;
     this.flashAlpha = 0;
     this.time = 0;
@@ -1421,6 +1428,9 @@ export class GameEngine {
 
     const specialist = this.localPlayer.specialty === obj.type;
     const mate = this.localPlayer.mateBuffTimer > 0;
+    const assisted = this.players.some(
+      (pl) => pl !== this.localPlayer && Math.hypot(pl.x - this.localPlayer.x, pl.y - this.localPlayer.y) <= 145
+    );
     const touch = this.input.lastInputType === "touch";
     const speedMult = DIFFICULTIES[this.difficulty]?.speedMult || 1;
 
@@ -1428,6 +1438,7 @@ export class GameEngine {
       type: obj.type,
       specialist,
       mate,
+      assisted,
       touch,
       speedMult,
       soundFX: this.soundFX,
@@ -1784,12 +1795,35 @@ export class GameEngine {
       pts += this.eventDirector.getRainBonus(obj.type);
       pts *= this.eventDirector.getScoreMultiplier();
     }
+
+    // Cadena de Brigada (relevo cooperativo entre jugadores distintos en <= 4.5s)
+    let relayBonus = 0;
+    if (who && who.id) {
+      if (this.lastFixById && this.lastFixById !== who.id && this.relayTimer > 0) {
+        this.relayChain = Math.min(4, (this.relayChain || 0) + 1);
+        relayBonus = 75 * this.relayChain;
+        pts += relayBonus;
+      } else if (this.lastFixById === who.id) {
+        this.relayChain = 0;
+      }
+      this.lastFixById = who.id;
+      this.relayTimer = this.RELAY_WINDOW;
+    }
+
     this.score += pts;
 
     obj.triggerFixPulse();
     this.soundFX.playComplete();
     if (this.combo >= 2) this.soundFX.playCombo(this.combo);
     this.context.spawnFX("star", obj.centerX, obj.y + 24);
+    if (relayBonus > 0) {
+      this.context.addFloatingText(
+        `🤝 ¡Relevo x${this.relayChain + 1}! +${relayBonus}`,
+        obj.centerX,
+        obj.y - 26,
+        "#38bdf8"
+      );
+    }
 
     const comboTag = this.combo >= 2 ? ` (x${this.combo})` : "";
     const urgentTag = wasUrgent ? " ⚡+5s" : "";
@@ -2218,6 +2252,13 @@ export class GameEngine {
     if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 0.6);
     if (this.blackoutFlicker > 0) this.blackoutFlicker = Math.max(0, this.blackoutFlicker - dt);
     if (this.phaseIntroTimer > 0) this.phaseIntroTimer = Math.max(0, this.phaseIntroTimer - dt);
+    if (this.relayTimer > 0) {
+      this.relayTimer = Math.max(0, this.relayTimer - dt);
+      if (this.relayTimer <= 0) {
+        this.relayChain = 0;
+        this.lastFixById = null;
+      }
+    }
 
     if (this.pendingClaimTimer > 0) {
       this.pendingClaimTimer -= dt;
@@ -2760,10 +2801,12 @@ export class GameEngine {
         if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
         ctx.font = "900 10px Nunito, sans-serif";
         ctx.textAlign = "center";
+        const tag = p.isLocal ? "🤝 ASISTIDO" : "🤝 +25%";
+        const tw = p.isLocal ? 66 : 40;
         ctx.fillStyle = "rgba(20, 17, 31, 0.85)";
-        ctx.fillRect(p.x + 12, p.y - 16, 40, 14);
-        ctx.fillStyle = "#fde047";
-        ctx.fillText("🤝 +25%", p.x + 32, p.y - 6);
+        ctx.fillRect(p.x + 32 - tw / 2, p.y - 16, tw, 14);
+        ctx.fillStyle = p.isLocal ? "#7dd3fc" : "#fde047";
+        ctx.fillText(tag, p.x + 32, p.y - 6);
         ctx.restore();
       }
     }

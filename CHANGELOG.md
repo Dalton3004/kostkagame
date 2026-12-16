@@ -1,6 +1,11 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.1.0] — En desarrollo (Roadmap Profesional)
+### Fase 3 — Cooperación Activa
+- **Cadena de Brigada (Relevos)**: en `js/engine.js`, reparaciones alternadas entre jugadores o bots distintos en `≤ 4.5s` incrementan `relayChain` (hasta `x5`), otorgan `+75..+300 pts` extra y muestran texto flotante `🤝 ¡Relevo xN!`.
+- **Asistencia en Vivo (`assisted`)**: en `js/engine.js` y `js/minigames.js`, si un compañero está a `≤ 145px` al abrir un minijuego, se activa la insignia `🤝 Asistido` / `🤝 Asistencia Co-op`, cursor 15% más controlable, zona verde ampliada en martillo y etiqueta `🤝 ASISTIDO` en el vínculo co-op del canvas.
+- Sin nuevas dependencias externas (`0`).
+
 ### Fase 2 — Eventos Dinámicos de Iglesia
 - Nuevo módulo `js/events.js` (`DYNAMIC_EVENTS`, `EventDirector`) con 3 eventos dinámicos: `🌧️ Chaparrón` (lluvia diagonal animada + mancha extra + `+50 pts` en manchas), `⛪ Primeros Fieles` (2 tareas urgentes en cadena) y `🔔 Hora Pico x2` (doble puntaje y borde dorado pulsante en el tramo final).
 - Integración en `js/engine.js` (`applyDynamicEvent`, scoring `x2` / lluvia, `drawOverlay`, sincronización compacta `st.ev`).

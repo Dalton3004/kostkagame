@@ -83,7 +83,7 @@ export class MinigameManager {
     }, 280);
   }
 
-  open({ type, specialist = false, mate = false, touch = false, speedMult = 1, practice = false, soundFX = null, onCrit = null, onProgress, onSuccess, onCancel }) {
+  open({ type, specialist = false, mate = false, assisted = false, touch = false, speedMult = 1, practice = false, soundFX = null, onCrit = null, onProgress, onSuccess, onCancel }) {
     this.close(true);
 
     this.soundFX = soundFX;
@@ -104,10 +104,15 @@ export class MinigameManager {
         this.dom.badge.textContent = "🎓 Modo Práctica";
         this.dom.badge.className = "mg-badge spec";
       } else if (specialist) {
-        this.dom.badge.textContent = "⚡ Tu Especialidad (más fácil)";
+        this.dom.badge.textContent = assisted
+          ? "⚡ Especialidad · 🤝 Asistido"
+          : "⚡ Tu Especialidad (más fácil)";
         this.dom.badge.className = "mg-badge spec";
       } else if (mate) {
-        this.dom.badge.textContent = "🧉 Con Mate";
+        this.dom.badge.textContent = assisted ? "🧉 Con Mate · 🤝 Asistido" : "🧉 Con Mate";
+        this.dom.badge.className = "mg-badge mate";
+      } else if (assisted) {
+        this.dom.badge.textContent = "🤝 Asistencia Co-op";
         this.dom.badge.className = "mg-badge mate";
       } else {
         this.dom.badge.textContent = "🛠️ Servicio";
@@ -117,7 +122,8 @@ export class MinigameManager {
     this.dom.progressFill.style.width = "0%";
     this.dom.stage.innerHTML = "";
 
-    this.active = this.createGame(type, { specialist, mate, touch, speedMult });
+    const effSpeed = assisted ? speedMult * 0.85 : speedMult;
+    this.active = this.createGame(type, { specialist, mate: mate || assisted, assisted, touch, speedMult: effSpeed });
     this.dom.hint.textContent = this.active.hint;
     this.dom.overlay.classList.remove("hidden");
   }
@@ -209,9 +215,9 @@ export class MinigameManager {
   // --------------------------------------------------------------------------
   // 1. BANCO: Martillo rítmico (3 golpes en la zona verde)
   // --------------------------------------------------------------------------
-  makeHammerGame({ specialist, mate, touch, speedMult = 1 }) {
+  makeHammerGame({ specialist, mate, assisted = false, touch, speedMult = 1 }) {
     const hitsNeeded = 3;
-    const zoneWidth = specialist ? 0.3 : 0.21;
+    const zoneWidth = (specialist ? 0.3 : 0.21) + (assisted ? 0.06 : 0);
     let speed = (mate ? 1.05 : 1.25) * speedMult;
     let cursor = 0.1;
     let dir = 1;
