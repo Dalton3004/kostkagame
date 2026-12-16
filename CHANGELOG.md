@@ -1,6 +1,10 @@
 # CHANGELOG — Brigada de Servicio
 
 ## [3.2.0] — Dirección Artística: Cozy · Artisan · Hybrid (En curso)
+### Fase 6 — Escenarios y recursos gráficos
+- Armonizado `prerenderMap()` y `render()` en `js/engine.js` hacia la paleta oficial: pasto y arbustos en oliva/salvia (`#555943`/`#73795C`/`#A9B49A`) con floraciones crema/mostaza/terracota, adoquines artesanales en arena/crema/madera (`#D8CBB5`/`#EDE9DC`/`#8C6656`), rejas y faroles coloniales en carbón/mostaza (`#292B26`/`#C9AE67`), sombras AO cálidas, velo solar pre-renderizado (`0` costo por frame) y cartel cinemático de fase en carbón + mostaza.
+- Verificado en navegador (`1280×860`): alto contraste en personajes y objetos interactivos, `0` errores JS/consola.
+
 ### Fase 5 — Pausa, resultados, logros, guía y ajustes
 - Unificados todos los modales (`#modal-pause`, `#modal-result`, `#modal-stats`, `#modal-guide`, `#modal-settings`) en `css/style.css` y `js/main.js` con tarjetas `--color-white-warm`, marcos `--color-wood`, filas `--color-cream`/`--color-sand`, botones `.mg-close` y títulos `.mg-title` en `--color-charcoal`, pestañas activas en `--color-olive`, tarjetas de logros en salvia/oliva y `#btn-test-sfx` en mostaza/carbón.
 - Verificado en navegador (`1280×860`) en los 4 modales interactivos: alto contraste en todos los textos y `0` errores JS.

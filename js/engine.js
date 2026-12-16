@@ -987,51 +987,54 @@ export class GameEngine {
         if (ch === "D") this.doorTiles.push({ col: c, row: r, x, y });
 
         if (ch === "G" || ch === "H") {
-          mctx.fillStyle = (r + c) % 2 === 0 ? "#3c7e39" : "#40863d";
+          // Pasto artesanal en paleta oliva / salvia (Stardew / A Short Hike feel)
+          mctx.fillStyle = (r + c) % 2 === 0 ? "#6C7357" : "#73795C";
           mctx.fillRect(x, y, tileSize, tileSize);
           const seed = (r * 19 + c * 31) & 15;
-          mctx.fillStyle = "#2d652c";
+          mctx.fillStyle = "#555943";
           mctx.fillRect(x + 8 + (seed % 9), y + 12 + (seed % 7), 4, 6);
           mctx.fillRect(x + 42 - (seed % 8), y + 40 + (seed % 6), 4, 6);
-          mctx.fillStyle = "#59ab50";
+          mctx.fillStyle = "#A9B49A";
           mctx.fillRect(x + 12 + (seed % 7), y + 10 + (seed % 7), 4, 4);
           mctx.fillRect(x + 36 + (seed % 6), y + 26 + (seed % 9), 4, 6);
           if (ch === "G" && (r * 7 + c * 13) % 5 === 0) {
-            mctx.fillStyle = (r + c) % 2 === 0 ? "#fef08a" : "#fbcfe8";
+            mctx.fillStyle = (r + c) % 2 === 0 ? "#C9AE67" : "#FAF8F1";
             mctx.fillRect(x + 20 + (seed % 14), y + 22 + (seed % 16), 4, 4);
-            mctx.fillStyle = "#ffffff";
+            mctx.fillStyle = "#B87559";
             mctx.fillRect(x + 22 + (seed % 14), y + 20 + (seed % 16), 2, 2);
           }
           if (ch === "H") {
-            mctx.fillStyle = "rgba(18, 42, 20, 0.5)";
+            mctx.fillStyle = "rgba(41, 43, 38, 0.36)";
             mctx.fillRect(x + 6, y + 46, 52, 14);
-            mctx.fillStyle = "#1c4a22";
+            mctx.fillStyle = "#3B3F2E";
             mctx.fillRect(x + 4, y + 8, 56, 46);
             mctx.fillRect(x + 10, y + 4, 44, 52);
-            mctx.fillStyle = "#2c7331";
+            mctx.fillStyle = "#555943";
             mctx.fillRect(x + 8, y + 10, 48, 38);
             mctx.fillRect(x + 14, y + 6, 36, 44);
-            mctx.fillStyle = "#459d43";
+            mctx.fillStyle = "#73795C";
             mctx.fillRect(x + 12, y + 10, 40, 26);
             mctx.fillRect(x + 18, y + 6, 28, 12);
-            mctx.fillStyle = "#6dc75e";
+            mctx.fillStyle = "#A9B49A";
             mctx.fillRect(x + 16, y + 10, 14, 8);
             mctx.fillRect(x + 34, y + 14, 12, 6);
             if ((r + c) % 2 === 0) {
-              mctx.fillStyle = "#fda4af";
+              mctx.fillStyle = "#B87559";
               mctx.fillRect(x + 20, y + 24, 4, 4);
+              mctx.fillStyle = "#FAF8F1";
               mctx.fillRect(x + 40, y + 20, 4, 4);
             }
           }
         } else if (ch === "P" || ch === "F") {
-          mctx.fillStyle = "#766859";
+          // Adoquines de piedra artesanal en crema / arena / madera
+          mctx.fillStyle = "#8C6656";
           mctx.fillRect(x, y, tileSize, tileSize);
           const ox = r % 2 === 0 ? 0 : 16;
           const stones = [
-            [2, 2, 28, 28, "#aa9a84"],
-            [32, 2, 30, 28, "#9c8d78"],
-            [2, 32, 30, 30, "#9f907a"],
-            [34, 32, 28, 30, "#b2a28c"],
+            [2, 2, 28, 28, "#D8CBB5"],
+            [32, 2, 30, 28, "#CFC0A6"],
+            [2, 32, 30, 30, "#D3C5AC"],
+            [34, 32, 28, 30, "#DFD5C3"],
           ];
           for (const [sx, sy, sw, sh, col] of stones) {
             const dx = (sx + ox) % 60;
@@ -1039,32 +1042,32 @@ export class GameEngine {
             if (w1 > 4) {
               mctx.fillStyle = col;
               mctx.fillRect(x + dx, y + sy, w1, sh);
-              mctx.fillStyle = "#c7b8a3";
+              mctx.fillStyle = "#EDE9DC";
               mctx.fillRect(x + dx, y + sy, w1, 2);
             }
           }
           if (ch === "P" && (r * 11 + c * 5) % 4 === 0) {
-            mctx.fillStyle = "#527c40";
+            mctx.fillStyle = "#73795C";
             mctx.fillRect(x + 28, y + 28, 6, 4);
           }
           if (ch === "F") {
-            mctx.fillStyle = "#5d5043";
+            mctx.fillStyle = "#6E5043";
             mctx.fillRect(x, y + 40, tileSize, 20);
-            mctx.fillStyle = "#8c7c69";
+            mctx.fillStyle = "#8C6656";
             mctx.fillRect(x + 2, y + 42, tileSize - 4, 14);
-            mctx.fillStyle = "#b5a590";
+            mctx.fillStyle = "#D8CBB5";
             mctx.fillRect(x, y + 38, tileSize, 4);
-            mctx.fillStyle = "#0f172a";
+            mctx.fillStyle = "#292B26";
             mctx.fillRect(x, y + 16, tileSize, 4);
             mctx.fillRect(x, y + 32, tileSize, 4);
             for (const bx of [6, 22, 38, 54]) {
-              mctx.fillStyle = "#0f172a";
+              mctx.fillStyle = "#292B26";
               mctx.fillRect(x + bx, y + 8, 5, 32);
-              mctx.fillStyle = "#475569";
+              mctx.fillStyle = "#555943";
               mctx.fillRect(x + bx + 1, y + 10, 2, 26);
-              mctx.fillStyle = "#eab308";
+              mctx.fillStyle = "#C9AE67";
               mctx.fillRect(x + bx, y + 4, 5, 5);
-              mctx.fillStyle = "#fef08a";
+              mctx.fillStyle = "#FAF8F1";
               mctx.fillRect(x + bx + 1, y + 2, 3, 3);
             }
           }
@@ -1072,7 +1075,7 @@ export class GameEngine {
           const tileKey = TILE_CODES[ch] || "floor_wood";
           const tSpec = this.config.tiles[tileKey] || this.config.tiles.floor_wood;
           if (!tSpec) {
-            mctx.fillStyle = "#3f3a52";
+            mctx.fillStyle = "#8C6656";
             mctx.fillRect(x, y, tileSize, tileSize);
           } else {
             mctx.drawImage(
@@ -1094,41 +1097,41 @@ export class GameEngine {
           const leftR = c > 0 && rowStr[c - 1] === "R";
           const rightR = c < rowStr.length - 1 && rowStr[c + 1] === "R";
           if (!leftR) {
-            mctx.fillStyle = "#92400e";
+            mctx.fillStyle = "#8C6656";
             mctx.fillRect(x, y, 6, tileSize);
-            mctx.fillStyle = "#facc15";
+            mctx.fillStyle = "#C9AE67";
             mctx.fillRect(x + 2, y, 2, tileSize);
           }
           if (!rightR) {
-            mctx.fillStyle = "#92400e";
+            mctx.fillStyle = "#8C6656";
             mctx.fillRect(x + tileSize - 6, y, 6, tileSize);
-            mctx.fillStyle = "#facc15";
+            mctx.fillStyle = "#C9AE67";
             mctx.fillRect(x + tileSize - 4, y, 2, tileSize);
           }
-          mctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+          mctx.fillStyle = "rgba(201, 174, 103, 0.28)";
           mctx.fillRect(x + tileSize / 2 - 2, y + tileSize / 2 - 2, 4, 4);
         } else if (ch === "T") {
-          mctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+          mctx.fillStyle = "rgba(250, 248, 241, 0.08)";
           mctx.fillRect(x, y, tileSize, 2);
-          mctx.fillStyle = "rgba(10, 8, 20, 0.14)";
+          mctx.fillStyle = "rgba(41, 43, 38, 0.14)";
           mctx.fillRect(x, y + tileSize - 2, tileSize, 2);
         } else if (ch === ".") {
-          mctx.fillStyle = "rgba(15, 10, 5, 0.11)";
+          mctx.fillStyle = "rgba(41, 43, 38, 0.1)";
           mctx.fillRect(x, y + Math.floor(tileSize / 2), tileSize, 1);
           mctx.fillRect(x + ((r % 2 === 0 ? 18 : 44) % tileSize), y, 1, tileSize);
         }
 
-        // Sombras suaves proyectadas por paredes y altar (Ambient Occlusion)
+        // Sombras cálidas proyectadas por paredes y altar (Ambient Occlusion)
         if (!SOLID_TILES.has(ch)) {
           const up = r > 0 ? map[r - 1][c] : "W";
           const left = c > 0 ? rowStr[c - 1] : "W";
           if (SOLID_TILES.has(up)) {
-            mctx.fillStyle = "rgba(20, 15, 32, 0.45)";
+            mctx.fillStyle = "rgba(41, 43, 38, 0.34)";
             mctx.fillRect(x, y, tileSize, 4);
             if (typeof mctx.createLinearGradient === "function") {
               const g = mctx.createLinearGradient(x, y, x, y + 18);
-              g.addColorStop(0, "rgba(12, 9, 24, 0.34)");
-              g.addColorStop(1, "rgba(12, 9, 24, 0)");
+              g.addColorStop(0, "rgba(41, 43, 38, 0.24)");
+              g.addColorStop(1, "rgba(41, 43, 38, 0)");
               mctx.fillStyle = g;
               mctx.fillRect(x, y, tileSize, 18);
             }
@@ -1136,8 +1139,8 @@ export class GameEngine {
           if (SOLID_TILES.has(left)) {
             if (typeof mctx.createLinearGradient === "function") {
               const gl = mctx.createLinearGradient(x, y, x + 10, y);
-              gl.addColorStop(0, "rgba(12, 9, 24, 0.22)");
-              gl.addColorStop(1, "rgba(12, 9, 24, 0)");
+              gl.addColorStop(0, "rgba(41, 43, 38, 0.18)");
+              gl.addColorStop(1, "rgba(41, 43, 38, 0)");
               mctx.fillStyle = gl;
               mctx.fillRect(x, y, 10, tileSize);
             }
@@ -1146,17 +1149,33 @@ export class GameEngine {
       }
     }
 
+    // Macetas artesanales de terracota flanqueando puertas (ambiente habitado)
+    for (const d of this.doorTiles) {
+      for (const side of [-1, 1]) {
+        const px = d.x + (side < 0 ? 4 : tileSize - 16);
+        const py = d.y + tileSize - 18;
+        mctx.fillStyle = "#B87559";
+        mctx.fillRect(px, py + 6, 12, 10);
+        mctx.fillStyle = "#8C6656";
+        mctx.fillRect(px - 1, py + 4, 14, 3);
+        mctx.fillStyle = "#555943";
+        mctx.fillRect(px + 2, py - 2, 8, 7);
+        mctx.fillStyle = "#A9B49A";
+        mctx.fillRect(px + 4, py - 4, 4, 4);
+      }
+    }
+
     if (this.currentPhase && this.currentPhase.theme === "exterior") {
       if (map[4] && map[4][8] === "P" && map[4][9] === "P") {
         const mx = 8 * tileSize;
         const my = 4 * tileSize;
-        mctx.fillStyle = "#5c4f41";
+        mctx.fillStyle = "#8C6656";
         mctx.fillRect(mx + 14, my + 8, tileSize * 2 - 28, tileSize - 16);
-        mctx.fillStyle = "#c9b89c";
+        mctx.fillStyle = "#EDE9DC";
         mctx.fillRect(mx + 18, my + 12, tileSize * 2 - 36, tileSize - 24);
-        mctx.fillStyle = "#8a7863";
+        mctx.fillStyle = "#D8CBB5";
         mctx.fillRect(mx + 26, my + 18, tileSize * 2 - 52, tileSize - 36);
-        mctx.fillStyle = "#eab308";
+        mctx.fillStyle = "#C9AE67";
         mctx.fillRect(mx + tileSize - 2, my + 16, 4, tileSize - 32);
         mctx.fillRect(mx + tileSize - 14, my + tileSize / 2 - 2, 28, 4);
       }
@@ -1168,27 +1187,36 @@ export class GameEngine {
           if (lr === 1) {
             const pxPost = lc === 7 ? x + 6 : x + 48;
             this.lanternTiles.push({ x: pxPost + 5, y: y + 11 });
-            mctx.fillStyle = "#0f172a";
+            mctx.fillStyle = "#292B26";
             mctx.fillRect(pxPost + 3, y + 6, 4, 24);
             mctx.fillRect(pxPost + 1, y + 4, 8, 3);
-            mctx.fillStyle = "#facc15";
+            mctx.fillStyle = "#C9AE67";
             mctx.fillRect(pxPost + 1, y + 7, 8, 8);
-            mctx.fillStyle = "#fef9c3";
+            mctx.fillStyle = "#FAF8F1";
             mctx.fillRect(pxPost + 3, y + 9, 4, 4);
           } else {
             const pxPost = x + 27;
             this.lanternTiles.push({ x: pxPost + 5, y: y + 14 });
-            mctx.fillStyle = "#0f172a";
+            mctx.fillStyle = "#292B26";
             mctx.fillRect(pxPost + 3, y + 12, 4, 26);
             mctx.fillRect(pxPost + 1, y + 6, 8, 3);
-            mctx.fillStyle = "#facc15";
+            mctx.fillStyle = "#C9AE67";
             mctx.fillRect(pxPost + 1, y + 9, 8, 8);
-            mctx.fillStyle = "#fef9c3";
+            mctx.fillStyle = "#FAF8F1";
             mctx.fillRect(pxPost + 3, y + 11, 4, 4);
           }
         }
       }
     }
+
+    // Velo cálido artesanal sutil sobre el mapa pre-renderizado (0 costo por frame)
+    mctx.save();
+    mctx.fillStyle =
+      this.currentPhase && this.currentPhase.theme === "exterior"
+        ? "rgba(237, 233, 220, 0.06)"
+        : "rgba(201, 174, 103, 0.05)";
+    mctx.fillRect(0, 0, this.mapCanvas.width, this.mapCanvas.height);
+    mctx.restore();
   }
 
   stop() {
@@ -3068,8 +3096,8 @@ export class GameEngine {
     if (typeof ctx.createRadialGradient === "function") {
       if (!this._vignetteGrad || this._vignetteW !== W || this._vignetteH !== H) {
         const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.max(W, H) * 0.72);
-        vg.addColorStop(0, "rgba(0, 0, 0, 0)");
-        vg.addColorStop(1, "rgba(10, 8, 18, 0.24)");
+        vg.addColorStop(0, "rgba(41, 43, 38, 0)");
+        vg.addColorStop(1, "rgba(41, 43, 38, 0.22)");
         this._vignetteGrad = vg;
         this._vignetteW = W;
         this._vignetteH = H;
@@ -3084,7 +3112,7 @@ export class GameEngine {
     if (this.flashAlpha > 0.005) {
       ctx.save();
       ctx.globalAlpha = this.flashAlpha;
-      ctx.fillStyle = "#fff7cc";
+      ctx.fillStyle = "#FAF8F1";
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
@@ -3107,16 +3135,16 @@ export class GameEngine {
       const pw = Math.max(290, tw + 46);
       const px0 = Math.round(W / 2 - pw / 2);
       const py0 = Math.round(28 + slide);
-      ctx.fillStyle = "#fbbf24";
+      ctx.fillStyle = "#C9AE67";
       ctx.fillRect(px0 - 2, py0 - 2, pw + 4, 48);
-      ctx.fillStyle = "rgba(18, 14, 34, 0.92)";
+      ctx.fillStyle = "rgba(41, 43, 38, 0.94)";
       ctx.fillRect(px0, py0, pw, 44);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#fef08a";
+      ctx.fillStyle = "#FAF8F1";
       ctx.fillText(title, W / 2, py0 + 16);
       ctx.font = "800 12px Nunito, sans-serif";
-      ctx.fillStyle = "#cbd5e1";
+      ctx.fillStyle = "#D8CBB5";
       ctx.fillText(sub, W / 2, py0 + 34);
       ctx.restore();
     }

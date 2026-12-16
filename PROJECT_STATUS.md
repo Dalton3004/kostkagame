@@ -36,5 +36,5 @@
 
 ## Próxima tarea
 - **Dirección Artística (COZY · ARTISAN · HYBRID)**:
-  - **FASES 0–5 (Auditoría, Design System, Menú, Selección/Lobby, HUD/Cinemática/Minijuegos y Modales)**: Completadas (`css/style.css`, `js/main.js`: `#modal-pause`, `#modal-result`, `#modal-stats`, `#modal-guide`, `#modal-settings`, `.mg-close`, `.mg-title` y `#btn-test-sfx` unificados en la paleta oficial con alto contraste; QA visual aprobado con `0` errores JS).
-  - **Siguiente — FASE 6 (Escenarios y recursos gráficos)** (esperando aprobación): armonizar los tiles pre-renderizados en `preRenderMap` (`js/engine.js`) de las 6 iglesias hacia maderas cálidas (`#8C6656`), piedra/crema (`#D8CBB5`/`#EDE9DC`), vegetación (`#555943`/`#73795C`/`#A9B49A`), terracota (`#B87559`), luz solar cálida y detalles habitados sin sacrificar claridad de objetos interactivos.
+  - **FASES 0–6 (Auditoría, Design System, Menú, Selección/Lobby, HUD/Cinemática/Minijuegos, Modales y Escenarios)**: Completadas (`js/engine.js`: pasto oliva/salvia, adoquines crema/arena/madera, rejas y faroles coloniales en carbón/mostaza, alfombras mostaza/madera, sombras AO cálidas, velo solar pre-renderizado y cartel de fase en carbón+mostaza; QA visual aprobado con `0` errores JS).
+  - **Siguiente — FASE 7 (Animaciones y sonido)** (esperando aprobación): música cálida de menú (acordeón/guitarra suave procedural en `SoundFX`), acompañamiento de bajo cálido en música de partida, timbres de herramientas más orgánicos y micro-interacciones suaves de hover/recompensa.
