@@ -322,4 +322,50 @@ await test("Fase 7 & 8: SoundFX procedural, 0 gradientes/frame y topes FIFO", ()
   assert.equal(gradCalls, 0, "0 asignaciones de gradiente en frames posteriores");
 });
 
+// 10. Cinemáticas de introducción y lore por iglesia
+const { CHURCH_STORIES, SPEAKER_META, StoryPlayer } = await import("../js/story.js");
+await test("Cinemáticas de lore (6 iglesias + StoryPlayer avanzar/saltar)", () => {
+  for (let id = 1; id <= 6; id++) {
+    const s = CHURCH_STORIES[id];
+    assert.ok(s && s.title && s.lines.length >= 3, `Iglesia ${id} tiene >=3 líneas de lore`);
+    for (const line of s.lines) {
+      assert.ok(SPEAKER_META[line.charId], `Hablante válido ${line.charId}`);
+      assert.ok(line.text.length > 20, "Texto de diálogo con contenido");
+    }
+  }
+  const overlay = makeEl("story-overlay");
+  const textEl = makeEl("story-text");
+  const dotsEl = makeEl("story-dots");
+  let finished = 0;
+  const sp = new StoryPlayer({
+    overlay,
+    badgeEl: makeEl(),
+    titleEl: makeEl(),
+    subtitleEl: makeEl(),
+    speakerEl: makeEl(),
+    roleEl: makeEl(),
+    textEl,
+    dotsEl,
+    portraitCanvas: makeEl("canvas"),
+    nextBtn: makeEl("button"),
+    skipBtn: makeEl("button"),
+    sheet: { complete: false },
+    config: { characters: {} },
+    soundFX: { muted: true, playSelect() {}, tone() {} },
+  });
+  sp.play({ id: 1, name: "Parroquia San José" }, () => finished++);
+  assert.equal(sp.active, true);
+  assert.equal(overlay.classList.contains("hidden"), false);
+  // 1er advance completa el tipeo de línea 1; 2do advance pasa a línea 2
+  sp.advance();
+  assert.equal(textEl.textContent, CHURCH_STORIES[1].lines[0].text);
+  sp.advance();
+  assert.equal(dotsEl.textContent, `2 / ${CHURCH_STORIES[1].lines.length}`);
+  // Saltar dispara onFinish y oculta overlay
+  sp.finish();
+  assert.equal(finished, 1);
+  assert.equal(sp.active, false);
+  assert.equal(overlay.classList.contains("hidden"), true);
+});
+
 console.log(`\n🎉 ${results.length}/${results.length} pruebas integrales aprobadas!\n`);

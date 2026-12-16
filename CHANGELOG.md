@@ -1,5 +1,10 @@
 # CHANGELOG — Brigada de Servicio
 
+## [3.1.1] — Cinemáticas de Introducción y Lore por Iglesia
+- Nuevo módulo `js/story.js` (`CHURCH_STORIES`, `SPEAKER_META`, `StoryPlayer`) con diálogos animados de los 7 personajes contando el lore y explicando las tareas de cada una de las 6 iglesias (`Parroquia San José`, `Nuestra Señora de los Milagros`, `Convento San Francisco`, `La Catedral`, `Basílica de Guadalupe`, `Basílica de Luján`).
+- Overlay `#story-overlay` (`index.html`, `css/style.css`, `js/main.js`) con retrato pixel-art animado (`imageSmoothingEnabled = false`), rebote parlante, tipeo progresivo con tonos de voz procedurales por personaje, avance con clic/`ESPACIO` y botón `Saltar ⏭️` sin descontar tiempo del reloj.
+- Adaptación compacta para móvil horizontal (`844×390`) y nueva prueba en `tests/run_all.mjs` (10/10 en `npm test`). Sin dependencias externas (`0`).
+
 ## [3.1.0] — Evolución Profesional Completa (Fases 0–9)
 ### Fase 9 — Pruebas Integrales y Cierre `3.1.0`
 - Nueva suite portable sin dependencias `tests/run_all.mjs` ejecutada mediante `npm test` (`package.json` actualizado a `3.1.0`), cubriendo sintaxis, manifiesto de 7 personajes, balance de 6 iglesias, misiones, eventos, minijuegos, progresión/auras/desafío diario, personalidad/confeti, audio procedural y optimizaciones de motor.

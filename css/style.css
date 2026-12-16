@@ -2934,6 +2934,218 @@ button:focus-visible,
   }
 }
 
+/* ==================== CINEMÁTICA DE INTRODUCCIÓN Y LORE ==================== */
+.story-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 35%, rgba(15, 12, 32, 0.55), rgba(8, 6, 20, 0.88));
+  backdrop-filter: blur(4px);
+  z-index: 60;
+  animation: screenFadeIn 220ms ease-out;
+}
+
+.story-overlay.hidden {
+  display: none;
+}
+
+.story-box {
+  width: min(760px, 96vw);
+  background: linear-gradient(180deg, rgba(28, 22, 54, 0.97) 0%, rgba(15, 12, 30, 0.98) 100%);
+  border: 2px solid rgba(250, 204, 21, 0.65);
+  border-radius: 20px;
+  padding: 16px 20px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72), 0 0 24px rgba(250, 204, 21, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  cursor: pointer;
+}
+
+.story-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 10px;
+}
+
+.story-header-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.story-badge {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #facc15;
+  text-transform: uppercase;
+}
+
+.story-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.story-subtitle {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #cbd5e1;
+}
+
+.story-skip-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.story-skip-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.story-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.story-portrait-frame {
+  flex: 0 0 104px;
+  width: 104px;
+  height: 104px;
+  border-radius: 16px;
+  border: 3px solid #facc15;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.12), rgba(15, 23, 42, 0.92));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.story-portrait-frame canvas {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+}
+
+.story-dialogue {
+  flex: 1;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.story-speaker-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.story-speaker {
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #facc15;
+}
+
+.story-role {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.story-text {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.48;
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.story-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.story-dots {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #facc15;
+  background: rgba(250, 204, 21, 0.14);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.story-hint {
+  font-size: 0.76rem;
+  color: #94a3b8;
+  text-align: center;
+  flex: 1;
+}
+
+.story-next-btn {
+  padding: 8px 18px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .story-overlay {
+    padding: 8px 14px;
+    align-items: center;
+  }
+  .story-box {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .story-header {
+    padding-bottom: 6px;
+  }
+  .story-title {
+    font-size: 1rem;
+  }
+  .story-subtitle,
+  .story-hint {
+    display: none;
+  }
+  .story-portrait-frame {
+    flex: 0 0 76px;
+    width: 76px;
+    height: 76px;
+  }
+  .story-portrait-frame canvas {
+    width: 70px;
+    height: 70px;
+  }
+  .story-dialogue {
+    min-height: 66px;
+  }
+  .story-text {
+    font-size: 0.86rem;
+    line-height: 1.35;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .dash-btn {
     width: 58px;

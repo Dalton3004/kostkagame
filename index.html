@@ -420,6 +420,39 @@
         <div id="achievements-grid" class="achievements-grid"></div>
       </div>
     </div>
+
+    <!-- CINEMÁTICA DE INTRODUCCIÓN Y LORE POR IGLESIA -->
+    <div id="story-overlay" class="story-overlay z-top hidden" role="dialog" aria-modal="true" aria-labelledby="story-church-title">
+      <div class="story-box">
+        <div class="story-header">
+          <div class="story-header-meta">
+            <span id="story-church-badge" class="story-badge">IGLESIA 1</span>
+            <h3 id="story-church-title" class="story-title">Parroquia San José</h3>
+            <p id="story-church-subtitle" class="story-subtitle">Historia y misión de la brigada</p>
+          </div>
+          <button id="btn-story-skip" type="button" class="story-skip-btn">Saltar ⏭️</button>
+        </div>
+
+        <div class="story-body">
+          <div class="story-portrait-frame">
+            <canvas id="story-portrait" width="96" height="96"></canvas>
+          </div>
+          <div class="story-dialogue">
+            <div class="story-speaker-row">
+              <strong id="story-speaker-name" class="story-speaker">Cata</strong>
+              <span id="story-speaker-role" class="story-role">Líder y Carpintería</span>
+            </div>
+            <p id="story-text" class="story-text"></p>
+          </div>
+        </div>
+
+        <div class="story-footer">
+          <span id="story-dots" class="story-dots">1 / 3</span>
+          <span class="story-hint">Tocá o presioná ESPACIO para continuar</span>
+          <button id="btn-story-next" type="button" class="btn-primary story-next-btn">Siguiente →</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

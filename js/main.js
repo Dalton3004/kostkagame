@@ -22,6 +22,7 @@ import {
 import { OBJECT_LABELS, PLAYER_COLORS, SKILL_META } from "./entities.js";
 import { SoundFX, InputHandler, GameEngine } from "./engine.js";
 import { MinigameManager } from "./minigames.js";
+import { StoryPlayer } from "./story.js";
 import {
   MAX_PLAYERS,
   LocalSession,
@@ -1261,6 +1262,23 @@ async function init() {
     }
   }
 
+  const storyPlayer = new StoryPlayer({
+    overlay: document.getElementById("story-overlay"),
+    badgeEl: document.getElementById("story-church-badge"),
+    titleEl: document.getElementById("story-church-title"),
+    subtitleEl: document.getElementById("story-church-subtitle"),
+    speakerEl: document.getElementById("story-speaker-name"),
+    roleEl: document.getElementById("story-speaker-role"),
+    textEl: document.getElementById("story-text"),
+    dotsEl: document.getElementById("story-dots"),
+    portraitCanvas: document.getElementById("story-portrait"),
+    nextBtn: document.getElementById("btn-story-next"),
+    skipBtn: document.getElementById("btn-story-skip"),
+    sheet,
+    config,
+    soundFX,
+  });
+
   function launchGame({ levelIdx, room }) {
     setCurrentLevel(levelIdx);
     const lvl = LEVELS[currentLevelIdx];
@@ -1300,17 +1318,23 @@ async function init() {
     input.releaseAll();
     modalPauseEl.classList.add("hidden");
     showScreen("game");
-    engine.startLevel({
-      level: lvl,
-      roster,
-      selfId: session.selfId,
-      session,
-      difficulty: diff,
-    });
+    const startNow = () => {
+      if (!session) return;
+      input.releaseAll();
+      engine.startLevel({
+        level: lvl,
+        roster,
+        selfId: session.selfId,
+        session,
+        difficulty: diff,
+      });
+    };
+    storyPlayer.play(lvl, startNow);
   }
 
   // ===================== GESTIÓN DE SESIÓN (SOLO / ONLINE) =====================
   function closeSession() {
+    storyPlayer.close();
     engine.stop();
     uiBridge.hideResultModal();
     uiBridge.hideEventBanner();

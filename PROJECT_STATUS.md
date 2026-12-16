@@ -3,7 +3,7 @@
 ## Estado actual
 - **Versión**: `3.1.0` — **Roadmap Profesional Completo (Fases 0–9)** (HTML5 Canvas + Vanilla JS ES6 + CSS3 + Node.js WS + Cloud MQTT/WSS, `0` dependencias externas).
 - **Ramas activas**: `etapa-2-pulido` / `main` (GitHub Pages: https://dalton3004.github.io/kostkagame/).
-- **Pruebas**: `npm test` (`tests/run_all.mjs`, 9/9 pruebas integrales aprobadas).
+- **Pruebas**: `npm test` (`tests/run_all.mjs`, 10/10 pruebas integrales aprobadas).
 
 ## Fases completadas
 - **FASE 0 — Auditoría y Roadmap**: Completada.
@@ -16,8 +16,10 @@
 - **FASE 7 — Interfaz y Sonido**: Completada (`SoundFX`: `playCrit`, `playRelay` con tono ascendente, `playMissionDone`, `playEventAlert` por tipo de evento; botón `#btn-test-sfx` en Ajustes, pulso `.hud-pop` en puntaje y fade-in `.screen.active` con soporte `prefers-reduced-motion`).
 - **FASE 8 — Optimización y Balance**: Completada (cacheo de gradientes radiales de altar, faroles y viñeta con `0` asignaciones por frame en régimen estable; topes FIFO `MAX_PARTICLES=64`, `MAX_FLOATING_TEXTS=24`, `MAX_PINGS=12`; curva de tiempos auditada en las 6 iglesias: `22.5s → 14.2s` por tarea).
 - **FASE 9 — Pruebas Integrales**: Completada (`tests/run_all.mjs` + `npm test`, corrección de alerta sonora `visita_parroco`, QA integral Desktop `1280×860` y Móvil Horizontal `844×390` con `0` errores y `0` overflow).
+- **Extra — Cinemáticas de Lore por Iglesia**: Completada (`js/story.js` con diálogos animados, retratos pixel-art parlantes y voces procedurales por personaje al entrar a cada una de las 6 iglesias).
 
 ## Funcionalidades implementadas
+- **Cinemáticas de Lore** (`js/story.js`, `#story-overlay`): introducción animada al entrar a cada iglesia (6 historias únicas con lore real y guía de objetivos), retratos pixel-art animados con `imageSmoothingEnabled = false`, efecto máquina de escribir con voces procedurales por personaje, avance con `ESPACIO`/clic y botón `Saltar ⏭️`.
 - **Motor Canvas 2D** (`js/engine.js`): mapas `18×12` (`1152×768`), 6 iglesias multifase (exterior + interior), apagón con canvas auxiliar, gradientes cacheados (`0` asignaciones/frame), topes FIFO de FX, `screenShake`, partículas, pings tácticos y `SoundFX` procedural con feedback diferenciado (`playCrit`, `playRelay`, `playMissionDone`, `playEventAlert`).
 - **7 Personajes** (`assets/sprites_config.json`, `js/entities.js`, `js/personality.js`): `Cata`, `Feli`, `Mati`, `Pili Villa`, `Iri`, `Gero Baroni` y `Pato`, cada uno con especialidad, habilidad activa `[Q]` (`SKILL_META`), frases propias (`CHARACTER_BARKS`) y celebración de victoria con confeti y saltitos.
 - **Misiones Secundarias** (`js/missions.js`): 2 objetivos opcionales por partida, bonus `+200/+250 pts`, chips `#hud-missions` y resumen en `#result-missions`.
